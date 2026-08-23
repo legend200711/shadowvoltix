@@ -23,7 +23,15 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true)             // true until auth state known
 
   useEffect(() => {
+    // Safety net: if onAuthStateChanged never fires (SDK init failure,
+    // network problem before auth resolves) stop loading after 15s.
+    const authTimeout = setTimeout(() => {
+      console.warn('[AuthContext] Auth state timeout — forcing loading=false')
+      setLoading(false)
+    }, 15000)
+
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      clearTimeout(authTimeout)
       setProfileError(null)
       if (firebaseUser) {
         setUser(firebaseUser)
@@ -43,7 +51,7 @@ export function AuthProvider({ children }) {
       }
       setLoading(false)
     })
-    return unsub
+    return () => { unsub(); clearTimeout(authTimeout) }
   }, [])
 
   // ─────────────────────────────────────────────────────────────────

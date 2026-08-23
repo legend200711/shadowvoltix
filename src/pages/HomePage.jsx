@@ -1,126 +1,168 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   collection, query, orderBy, where, limit, startAfter,
-  getDocs, onSnapshot, doc, getDoc, updateDoc, increment
+  getDocs
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import AudioCard from '../components/audio/AudioCard'
 import TopBar from '../components/layout/TopBar'
-import { Flame, Sparkles, Music, Laugh, Mic, Headphones, Volume2, Radio } from 'lucide-react'
 
 const CATEGORIES = [
-  { id: 'all',    label: 'All',           icon: '🔊' },
-  { id: 'Trending', label: 'Trending',    icon: '🔥' },
-  { id: 'Music',  label: 'Music',         icon: '🎵' },
-  { id: 'Beats',  label: 'Beats',         icon: '🎧' },
-  { id: 'Funny',  label: 'Funny',         icon: '😂' },
-  { id: 'Voice',  label: 'Voice',         icon: '🎤' },
-  { id: 'Sound Effects', label: 'SFX',    icon: '🔊' },
-  { id: 'Comedy', label: 'Comedy',        icon: '🎭' },
-  { id: 'Other',  label: 'Other',         icon: '✨' },
+  { id: 'all',       label: 'All',     icon: '🔊' },
+  { id: 'Trending',  label: 'Trending', icon: '🔥' },
+  { id: 'Music',     label: 'Music',   icon: '🎵' },
+  { id: 'Beats',     label: 'Beats',   icon: '🎧' },
+  { id: 'Funny',     label: 'Funny',   icon: '😂' },
+  { id: 'Voice',     label: 'Voice',   icon: '🎤' },
+  { id: 'Sound Effects', label: 'SFX', icon: '🔊' },
+  { id: 'Comedy',    label: 'Comedy',  icon: '🎭' },
+  { id: 'Other',     label: 'Other',   icon: '✨' },
 ]
 
 const PAGE_SIZE = 10
+const LOAD_TIMEOUT_MS = 12000  // 12 seconds max before showing error
+
+function buildQuery(cat, after = null) {
+  let base
+  if (cat === 'all') {
+    base = query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      orderBy('createdAt', 'desc'),
+      limit(PAGE_SIZE)
+    )
+  } else if (cat === 'Trending') {
+    base = query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      orderBy('likeCount', 'desc'),
+      orderBy('createdAt', 'desc'),
+      limit(PAGE_SIZE)
+    )
+  } else {
+    base = query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      where('category', '==', cat),
+      orderBy('createdAt', 'desc'),
+      limit(PAGE_SIZE)
+    )
+  }
+
+  if (!after) return base
+
+  if (cat === 'all') {
+    return query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      orderBy('createdAt', 'desc'),
+      startAfter(after),
+      limit(PAGE_SIZE)
+    )
+  } else if (cat === 'Trending') {
+    return query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      orderBy('likeCount', 'desc'),
+      orderBy('createdAt', 'desc'),
+      startAfter(after),
+      limit(PAGE_SIZE)
+    )
+  } else {
+    return query(
+      collection(db, 'audioPosts'),
+      where('hidden', '==', false),
+      where('category', '==', cat),
+      orderBy('createdAt', 'desc'),
+      startAfter(after),
+      limit(PAGE_SIZE)
+    )
+  }
+}
+
+function classifyError(err) {
+  const code = err?.code || ''
+  if (code === 'permission-denied')       return 'permission'
+  if (code === 'unavailable')             return 'offline'
+  if (code === 'not-found')               return 'not-found'
+  if (code === 'failed-precondition')     return 'index'   // missing index
+  if (code === 'resource-exhausted')      return 'quota'
+  return 'unknown'
+}
+
+const ERROR_MESSAGES = {
+  'permission':  'Permission denied. Check your Firestore security rules.',
+  'offline':     'Unable to connect to Shadow Nexus DJ System. Check your connection.',
+  'not-found':   'Firestore database not found. Please create the database in Firebase Console.',
+  'index':       'A required database index is missing. Run: firebase deploy --only firestore:indexes',
+  'quota':       'Firebase quota exceeded. Please try again later.',
+  'timeout':     'Request timed out. Unable to connect to Shadow Nexus DJ System.',
+  'unknown':     'Unable to connect to Shadow Nexus DJ System.',
+}
 
 export default function HomePage() {
-  const [posts, setPosts] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [posts, setPosts]           = useState([])
+  const [loading, setLoading]       = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore] = useState(true)
-  const [category, setCategory] = useState('all')
-  const lastDocRef = useRef(null)
+  const [hasMore, setHasMore]       = useState(true)
+  const [category, setCategory]     = useState('all')
+  const [error, setError]           = useState(null)   // null | error string
+  const lastDocRef                  = useRef(null)
+  const timeoutRef                  = useRef(null)
 
-  const buildQuery = useCallback((cat, after = null) => {
-    let q
-    if (cat === 'all') {
-      q = query(
-        collection(db, 'audioPosts'),
-        where('hidden', '==', false),
-        orderBy('createdAt', 'desc'),
-        limit(PAGE_SIZE)
-      )
-    } else if (cat === 'Trending') {
-      q = query(
-        collection(db, 'audioPosts'),
-        where('hidden', '==', false),
-        orderBy('likeCount', 'desc'),
-        orderBy('createdAt', 'desc'),
-        limit(PAGE_SIZE)
-      )
-    } else {
-      q = query(
-        collection(db, 'audioPosts'),
-        where('hidden', '==', false),
-        where('category', '==', cat),
-        orderBy('createdAt', 'desc'),
-        limit(PAGE_SIZE)
-      )
-    }
-    if (after) {
-      // Re-query with startAfter — rebuild with cursor
-      if (cat === 'all') {
-        q = query(
-          collection(db, 'audioPosts'),
-          where('hidden', '==', false),
-          orderBy('createdAt', 'desc'),
-          startAfter(after),
-          limit(PAGE_SIZE)
-        )
-      } else if (cat === 'Trending') {
-        q = query(
-          collection(db, 'audioPosts'),
-          where('hidden', '==', false),
-          orderBy('likeCount', 'desc'),
-          orderBy('createdAt', 'desc'),
-          startAfter(after),
-          limit(PAGE_SIZE)
-        )
-      } else {
-        q = query(
-          collection(db, 'audioPosts'),
-          where('hidden', '==', false),
-          where('category', '==', cat),
-          orderBy('createdAt', 'desc'),
-          startAfter(after),
-          limit(PAGE_SIZE)
-        )
-      }
-    }
-    return q
-  }, [])
-
-  // Load initial / when category changes
+  // ── Initial load / category change ──────────────────────────────
   useEffect(() => {
     setLoading(true)
+    setError(null)
     setPosts([])
     lastDocRef.current = null
     setHasMore(true)
 
-    const q = buildQuery(category)
-    getDocs(q).then(snap => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      setPosts(data)
-      lastDocRef.current = snap.docs[snap.docs.length - 1] || null
-      setHasMore(snap.docs.length === PAGE_SIZE)
+    // Hard timeout — never spin forever
+    timeoutRef.current = setTimeout(() => {
       setLoading(false)
-    }).catch(() => setLoading(false))
-  }, [category, buildQuery])
+      setError('timeout')
+    }, LOAD_TIMEOUT_MS)
 
+    getDocs(buildQuery(category))
+      .then(snap => {
+        clearTimeout(timeoutRef.current)
+        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        setPosts(data)
+        lastDocRef.current = snap.docs[snap.docs.length - 1] || null
+        setHasMore(snap.docs.length === PAGE_SIZE)
+        setLoading(false)
+        setError(null)
+      })
+      .catch(err => {
+        clearTimeout(timeoutRef.current)
+        console.error('[HomePage] Firestore error:', err?.code, err?.message)
+        setLoading(false)
+        setError(classifyError(err))
+      })
+
+    return () => clearTimeout(timeoutRef.current)
+  }, [category])
+
+  // ── Load more ────────────────────────────────────────────────────
   async function loadMore() {
     if (!hasMore || loadingMore || !lastDocRef.current) return
     setLoadingMore(true)
-    const q = buildQuery(category, lastDocRef.current)
-    const snap = await getDocs(q).catch(() => null)
-    if (snap) {
+    try {
+      const snap = await getDocs(buildQuery(category, lastDocRef.current))
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       setPosts(prev => [...prev, ...data])
       lastDocRef.current = snap.docs[snap.docs.length - 1] || null
       setHasMore(snap.docs.length === PAGE_SIZE)
+    } catch (err) {
+      console.error('[HomePage] loadMore error:', err?.code, err?.message)
+      // Don't replace the feed — just stop loading more
+    } finally {
+      setLoadingMore(false)
     }
-    setLoadingMore(false)
   }
 
-  // Infinite scroll
+  // ── Infinite scroll ──────────────────────────────────────────────
   const loaderRef = useRef()
   useEffect(() => {
     if (!loaderRef.current) return
@@ -131,6 +173,7 @@ export default function HomePage() {
     return () => obs.disconnect()
   }, [hasMore, loadingMore, category])
 
+  // ── Render ───────────────────────────────────────────────────────
   return (
     <div className="page-enter">
       <TopBar />
@@ -164,8 +207,47 @@ export default function HomePage() {
       {/* Feed */}
       <div className="container">
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '3rem 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '3rem 0', gap: '1rem' }}>
             <div className="spinner" />
+            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Loading sounds…</p>
+          </div>
+        ) : error ? (
+          <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+            <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>📡</div>
+            <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '1rem', letterSpacing: '0.08em', marginBottom: '0.5rem', color: 'var(--danger)' }}>
+              Connection Error
+            </h3>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1.5rem', maxWidth: 320, margin: '0 auto 1.5rem' }}>
+              {ERROR_MESSAGES[error] || ERROR_MESSAGES.unknown}
+            </p>
+            {error === 'not-found' || error === 'index' ? (
+              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.875rem', marginBottom: '1.25rem', fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'left', maxWidth: 360, margin: '0 auto 1.25rem' }}>
+                {error === 'not-found' && (
+                  <>
+                    <strong style={{ color: 'var(--neon-blue)' }}>Fix:</strong> Go to{' '}
+                    <a href="https://console.firebase.google.com/project/shadow-e90d1/firestore" target="_blank" rel="noopener noreferrer">
+                      Firebase Console → Firestore
+                    </a>{' '}
+                    and click <strong>Create database</strong>.
+                  </>
+                )}
+                {error === 'index' && (
+                  <>
+                    <strong style={{ color: 'var(--neon-blue)' }}>Fix:</strong> Run{' '}
+                    <code style={{ background: 'var(--bg-surface)', padding: '0.1rem 0.3rem', borderRadius: 3 }}>
+                      firebase deploy --only firestore:indexes
+                    </code>{' '}
+                    in your project directory.
+                  </>
+                )}
+              </div>
+            ) : null}
+            <button
+              className="btn btn-primary"
+              onClick={() => setCategory(c => c)}
+            >
+              ↺ Retry
+            </button>
           </div>
         ) : posts.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
@@ -183,7 +265,6 @@ export default function HomePage() {
           ))
         )}
 
-        {/* Load more trigger */}
         <div ref={loaderRef} style={{ height: 1 }} />
         {loadingMore && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: '1rem' }}>
