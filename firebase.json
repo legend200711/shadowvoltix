@@ -6,6 +6,9 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "project": {
+    "default": "tsssssssssssssss-6f760"
+  },
   "hosting": {
     "public": "dist",
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
