@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // =============================================
+    // HELPER FUNCTIONS
+    // =============================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return request.auth.token.owner == true;
+    }
+
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+
+    function isAudioMimeType() {
+      return request.resource.contentType.matches('audio/.*');
+    }
+
+    function isImageMimeType() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isNotExecutable() {
+      return !request.resource.contentType.matches('application/.*')
+        && !request.resource.contentType.matches('text/javascript')
+        && !request.resource.contentType.matches('text/html');
+    }
+
+    // =============================================
+    // AUDIO FILES
+    // Maximum 50 MB per audio file
+    // =============================================
+
+    match /audio/{userId}/{audioId}/{fileName} {
+      allow read: if true;
+
+      allow write: if isSignedIn()
+        && isOwner(userId)
+        && isAudioMimeType()
+        && isNotExecutable()
+        && request.resource.size <= 50 * 1024 * 1024;
+
+      allow delete: if isSignedIn() && (isOwner(userId) || isAdmin());
+    }
+
+    // =============================================
+    // COVER IMAGES
+    // Maximum 5 MB per cover
+    // =============================================
+
+    match /covers/{userId}/{audioId}/{fileName} {
+      allow read: if true;
+
+      allow write: if isSignedIn()
+        && isOwner(userId)
+        && isImageMimeType()
+        && request.resource.size <= 5 * 1024 * 1024;
+
+      allow delete: if isSignedIn() && (isOwner(userId) || isAdmin());
+    }
+
+    // =============================================
+    // AVATAR IMAGES
+    // Maximum 5 MB per avatar
+    // =============================================
+
+    match /avatars/{userId}/{fileName} {
+      allow read: if true;
+
+      allow write: if isSignedIn()
+        && isOwner(userId)
+        && isImageMimeType()
+        && request.resource.size <= 5 * 1024 * 1024;
+
+      allow delete: if isSignedIn() && (isOwner(userId) || isAdmin());
+    }
+
+    // =============================================
+    // DEFAULT: deny everything else
+    // =============================================
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

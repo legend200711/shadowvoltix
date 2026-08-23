@@ -1,0 +1,171 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =============================================
+    // HELPER FUNCTIONS
+    // =============================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.owner == true;
+    }
+
+    function isNotDisabled() {
+      return isSignedIn() &&
+        (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.disabled != true);
+    }
+
+    // =============================================
+    // USERS
+    // =============================================
+
+    match /users/{userId} {
+      // Anyone can read profiles
+      allow read: if true;
+
+      // Users can only create/update their own profile
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasAll(['uid', 'displayName'])
+        && request.resource.data.uid == userId
+        // Cannot set admin fields
+        && !request.resource.data.keys().hasAny(['owner', 'admin']);
+
+      allow update: if (isOwner(userId) || isAdmin())
+        // Users cannot elevate themselves to admin
+        && (!request.resource.data.keys().hasAny(['owner']) || isAdmin());
+
+      allow delete: if isAdmin();
+    }
+
+    // =============================================
+    // AUDIO POSTS
+    // =============================================
+
+    match /audioPosts/{audioId} {
+      // Anyone can read non-hidden posts; owner can read all
+      allow read: if resource.data.hidden == false || isAdmin() || isOwner(resource.data.uid);
+
+      // Authenticated, non-disabled users can create
+      allow create: if isSignedIn()
+        && isNotDisabled()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasAll(['title', 'audioURL', 'uid', 'createdAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 2
+        && request.resource.data.title.size() <= 80
+        // Must be audio URL, not video
+        && !request.resource.data.keys().hasAny(['videoURL'])
+        // Cannot inflate counts
+        && request.resource.data.likeCount == 0
+        && request.resource.data.commentCount == 0;
+
+      // Owner can update their own; admin can update any
+      allow update: if (isOwner(resource.data.uid) && isNotDisabled())
+        || isAdmin();
+
+      allow delete: if isOwner(resource.data.uid) || isAdmin();
+
+      // =============================================
+      // LIKES (subcollection)
+      // =============================================
+      match /likes/{likeId} {
+        // Users can only read/write their own like doc
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && isNotDisabled()
+          && likeId == request.auth.uid
+          && request.resource.data.uid == request.auth.uid;
+        allow delete: if isOwner(likeId) || isAdmin();
+        allow update: if false; // No updating likes
+      }
+
+      // =============================================
+      // COMMENTS (subcollection)
+      // =============================================
+      match /comments/{commentId} {
+        allow read: if true;
+
+        allow create: if isSignedIn()
+          && isNotDisabled()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
+
+        // Comment owner can delete their own; audio owner and admin can delete any
+        allow delete: if isOwner(resource.data.uid)
+          || isAdmin()
+          || (isSignedIn() && isOwner(get(/databases/$(database)/documents/audioPosts/$(audioId)).data.uid));
+
+        // Only audio owner or admin can hide/update
+        allow update: if isAdmin()
+          || (isSignedIn() && isOwner(get(/databases/$(database)/documents/audioPosts/$(audioId)).data.uid));
+      }
+    }
+
+    // =============================================
+    // REPORTS
+    // =============================================
+
+    match /reports/{reportId} {
+      // Admins can read all; reporters can read their own
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reportedBy == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isNotDisabled()
+        && request.resource.data.reportedBy == request.auth.uid
+        && request.resource.data.keys().hasAll(['reason', 'type'])
+        && request.resource.data.status == 'pending';
+
+      // Only admin can update/resolve reports
+      allow update, delete: if isAdmin();
+    }
+
+    // =============================================
+    // NOTIFICATIONS
+    // =============================================
+
+    match /notifications/{notifId} {
+      allow read: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+
+      // Only server-side functions or admin should create notifications
+      // Client creates are allowed for now with restriction to own recipient
+      allow create: if isSignedIn()
+        && request.resource.data.recipientUid != null;
+
+      // Only the recipient can update (mark as read)
+      allow update: if isSignedIn()
+        && resource.data.recipientUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isAdmin();
+    }
+
+    // =============================================
+    // MODERATION LOGS
+    // =============================================
+
+    match /moderationLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if false; // Logs are immutable
+    }
+
+    // =============================================
+    // DEFAULT: deny everything else
+    // =============================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

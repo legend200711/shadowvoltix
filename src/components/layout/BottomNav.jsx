@@ -1,0 +1,65 @@
+import { NavLink, useNavigate } from 'react-router-dom'
+import { Home, Compass, Plus, Bell, User } from 'lucide-react'
+import { useAuth } from '../../contexts/AuthContext'
+import { useState } from 'react'
+import UploadModal from '../audio/UploadModal'
+import AuthModal from '../auth/AuthModal'
+
+export default function BottomNav() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+  const [showUpload, setShowUpload] = useState(false)
+  const [showAuth, setShowAuth] = useState(false)
+
+  function handleUploadClick() {
+    if (!user) { setShowAuth(true); return }
+    setShowUpload(true)
+  }
+
+  return (
+    <>
+      <nav className="bottom-nav" role="navigation" aria-label="Main navigation">
+        <div className="bottom-nav__items">
+          <NavLink to="/" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} end>
+            <Home size={20} />
+            <span>Home</span>
+          </NavLink>
+
+          <NavLink to="/discover" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
+            <Compass size={20} />
+            <span>Discover</span>
+          </NavLink>
+
+          {/* Upload */}
+          <button
+            className="bottom-nav__item"
+            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+            onClick={handleUploadClick}
+            aria-label="Upload Sound"
+          >
+            <div className="bottom-nav__upload">
+              <Plus size={24} color="#fff" strokeWidth={2.5} />
+            </div>
+            <span style={{ marginTop: '0.15rem', color: 'var(--neon-blue)', fontSize: '0.55rem' }}>Upload</span>
+          </button>
+
+          <NavLink to="/notifications" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
+            <Bell size={20} />
+            <span>Alerts</span>
+          </NavLink>
+
+          <NavLink
+            to={user ? `/profile/${user.uid}` : '/profile'}
+            className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}
+          >
+            <User size={20} />
+            <span>Profile</span>
+          </NavLink>
+        </div>
+      </nav>
+
+      {showUpload && <UploadModal onClose={() => setShowUpload(false)} />}
+      {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+    </>
+  )
+}
