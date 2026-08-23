@@ -16,10 +16,11 @@ import EditProfileModal from '../components/profile/EditProfileModal'
 export default function ProfilePage() {
   const { uid } = useParams()
   const navigate = useNavigate()
-  const { user, profile: myProfile, signOut, refreshProfile } = useAuth()
+  const { user, profile: myProfile, profileError, signOut, refreshProfile } = useAuth()
   const toast = useToast()
 
   const [profile, setProfile] = useState(null)
+  const [profileLoadError, setProfileLoadError] = useState(null) // 'permission' | 'notfound' | null
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [showEdit, setShowEdit] = useState(false)
@@ -28,13 +29,35 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!uid) { navigate('/'); return }
-    const unsub = onSnapshot(doc(db, 'users', uid), snap => {
-      if (snap.exists()) setProfile(snap.data())
-      else setProfile(null)
-      setLoading(false)
-    })
+    setProfileLoadError(null)
+
+    const unsub = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile(snap.data())
+          setProfileLoadError(null)
+        } else {
+          // If this is the logged-in user's own profile and it doesn't exist yet,
+          // it means AuthContext is still creating it — don't flash "not found".
+          if (isOwn && user) {
+            // Wait — AuthContext will create it and profileError will update
+            setProfile(null)
+          } else {
+            setProfileLoadError('notfound')
+            setProfile(null)
+          }
+        }
+        setLoading(false)
+      },
+      (err) => {
+        console.error('[ProfilePage] snapshot error:', err)
+        setProfileLoadError(err.code === 'permission-denied' ? 'permission' : 'network')
+        setLoading(false)
+      }
+    )
     return unsub
-  }, [uid])
+  }, [uid, isOwn, user?.uid])
 
   useEffect(() => {
     if (!uid) return
@@ -49,7 +72,10 @@ export default function ProfilePage() {
     }).catch(() => {})
   }, [uid])
 
-  if (loading) {
+  // While own profile is being created by AuthContext, keep showing spinner
+  const ownProfilePending = isOwn && user && !profile && !profileLoadError && !profileError
+
+  if (loading || ownProfilePending) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
         <div className="spinner" />
@@ -57,11 +83,46 @@ export default function ProfilePage() {
     )
   }
 
+  // Real permission error (Firestore rules blocked the read)
+  if (profileLoadError === 'permission' || profileError === 'permission') {
+    return (
+      <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+        <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>🔒</div>
+        <h2 style={{ fontFamily: 'var(--font-brand)', marginBottom: '0.5rem' }}>Access Denied</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+          Profile access denied. Check your Firebase permissions.
+        </p>
+        <button className="btn btn-ghost" onClick={() => navigate('/')}>← Back home</button>
+      </div>
+    )
+  }
+
+  // Network / unknown error — show retry
+  if ((profileLoadError === 'network' || profileError === 'network') && !profile) {
+    return (
+      <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
+        <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>📡</div>
+        <h2 style={{ fontFamily: 'var(--font-brand)', marginBottom: '0.5rem' }}>Connection Problem</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+          Could not load profile. Check your connection and try again.
+        </p>
+        <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+          <button className="btn btn-primary" onClick={() => { setLoading(true); refreshProfile() }}>Retry</button>
+          <button className="btn btn-ghost" onClick={() => navigate('/')}>← Back home</button>
+        </div>
+      </div>
+    )
+  }
+
+  // Profile genuinely not found (someone else's profile, or bad URL)
   if (!profile) {
     return (
       <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
         <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>👤</div>
         <h2 style={{ fontFamily: 'var(--font-brand)', marginBottom: '0.5rem' }}>User not found</h2>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
+          This profile does not exist or has been removed.
+        </p>
         <button className="btn btn-ghost" onClick={() => navigate('/')}>← Back home</button>
       </div>
     )

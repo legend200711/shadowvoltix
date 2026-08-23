@@ -30,19 +30,23 @@ service cloud.firestore {
     // =============================================
 
     match /users/{userId} {
-      // Anyone can read profiles
+      // Anyone can read profiles (public profiles)
       allow read: if true;
 
-      // Users can only create/update their own profile
-      allow create: if isOwner(userId)
-        && request.resource.data.keys().hasAll(['uid', 'displayName'])
+      // Authenticated user can create ONLY their own profile document.
+      // uid in the doc must match the auth uid (= document ID).
+      // displayName must be a string (may be empty — we handle that in the app).
+      // Admin escalation fields are never allowed client-side.
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
         && request.resource.data.uid == userId
-        // Cannot set admin fields
+        && request.resource.data.displayName is string
         && !request.resource.data.keys().hasAny(['owner', 'admin']);
 
-      allow update: if (isOwner(userId) || isAdmin())
-        // Users cannot elevate themselves to admin
-        && (!request.resource.data.keys().hasAny(['owner']) || isAdmin());
+      // User can update their own profile; admin can update any.
+      // Neither can grant themselves admin/owner roles.
+      allow update: if (isSignedIn() && request.auth.uid == userId && !request.resource.data.keys().hasAny(['owner', 'admin']))
+        || isAdmin();
 
       allow delete: if isAdmin();
     }
