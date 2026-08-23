@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { doc, getDoc, updateDoc, increment, onSnapshot } from 'firebase/firestore'
+import { doc, updateDoc, increment, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { usePlayer } from '../contexts/PlayerContext'
 import { useAuth } from '../contexts/AuthContext'
@@ -8,9 +8,11 @@ import { useToast } from '../contexts/ToastContext'
 import CommentsSection from '../components/audio/CommentsSection'
 import LikeButton from '../components/audio/LikeButton'
 import ReportModal from '../components/ui/ReportModal'
+import ConfirmModal from '../components/ui/ConfirmModal'
+import { deleteAudioPost } from '../utils/deleteAudioPost'
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  RotateCcw, Share2, Flag, ChevronLeft, Gauge, Music
+  RotateCcw, Share2, Flag, ChevronLeft, Trash2, Music
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
@@ -26,7 +28,7 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 export default function PlayerPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, isOwner } = useAuth()
   const toast = useToast()
   const {
     track, playing, progress, currentTime, duration,
@@ -38,6 +40,8 @@ export default function PlayerPage() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [showReport, setShowReport] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [isMuted, setIsMuted] = useState(false)
   const [prevVolume, setPrevVolume] = useState(1)
   const [showSpeeds, setShowSpeeds] = useState(false)
@@ -101,6 +105,22 @@ export default function PlayerPage() {
       changeVolume(0)
       setIsMuted(true)
     }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    await deleteAudioPost(post, {
+      onSuccess: () => {
+        toast.success('Audio deleted.')
+        loadTrack(null)
+        navigate('/')
+      },
+      onError: msg => {
+        toast.error(msg)
+        setDeleting(false)
+        setShowDeleteConfirm(false)
+      }
+    })
   }
 
   function handleShare() {
@@ -323,6 +343,15 @@ export default function PlayerPage() {
               <Flag size={14} /> Report
             </button>
           )}
+          {user && (user.uid === post.uid || isOwner) && (
+            <button
+              className="btn btn-danger"
+              style={{ fontSize: '0.78rem', gap: '0.35rem', padding: '0.35rem 0.65rem' }}
+              onClick={() => setShowDeleteConfirm(true)}
+            >
+              <Trash2 size={14} /> Delete
+            </button>
+          )}
         </div>
 
         {/* Description */}
@@ -352,6 +381,17 @@ export default function PlayerPage() {
         <ReportModal
           target={{ type: 'audio', id }}
           onClose={() => setShowReport(false)}
+        />
+      )}
+
+      {showDeleteConfirm && (
+        <ConfirmModal
+          title="Delete Sound"
+          message={`Delete "${post.title}"? This cannot be undone and will remove the audio file permanently.`}
+          confirmLabel="Delete"
+          loading={deleting}
+          onConfirm={handleDelete}
+          onCancel={() => setShowDeleteConfirm(false)}
         />
       )}
     </div>

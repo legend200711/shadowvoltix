@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { Send, Trash2, Flag, X } from 'lucide-react'
 import ReportModal from '../ui/ReportModal'
+import ConfirmModal from '../ui/ConfirmModal'
 import { formatDistanceToNow } from 'date-fns'
 
 export default function CommentsSection({ audioId, ownerId }) {
@@ -18,6 +19,8 @@ export default function CommentsSection({ audioId, ownerId }) {
   const [loading, setLoading] = useState(false)
   const [reportTarget, setReportTarget] = useState(null)
   const [lastPost, setLastPost] = useState(0)
+  const [confirmDelete, setConfirmDelete] = useState(null) // comment to delete
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     const q = query(
@@ -58,12 +61,21 @@ export default function CommentsSection({ audioId, ownerId }) {
     }
   }
 
-  async function handleDelete(comment) {
+  function promptDelete(comment) {
+    setConfirmDelete(comment)
+  }
+
+  async function handleDelete() {
+    if (!confirmDelete) return
+    setDeleting(true)
     try {
-      await deleteDoc(doc(db, 'audioPosts', audioId, 'comments', comment.id))
+      await deleteDoc(doc(db, 'audioPosts', audioId, 'comments', confirmDelete.id))
       toast.success('Comment deleted.')
+      setConfirmDelete(null)
     } catch {
       toast.error('Failed to delete comment.')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -148,7 +160,7 @@ export default function CommentsSection({ audioId, ownerId }) {
                   <button
                     className="btn"
                     style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '0.2rem 0.4rem', gap: '0.2rem' }}
-                    onClick={() => handleDelete(comment)}
+                    onClick={() => promptDelete(comment)}
                   >
                     <Trash2 size={11} /> Delete
                   </button>
@@ -159,7 +171,7 @@ export default function CommentsSection({ audioId, ownerId }) {
                     <button
                       className="btn"
                       style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '0.2rem 0.4rem', gap: '0.2rem' }}
-                      onClick={() => handleDelete(comment)}
+                      onClick={() => promptDelete(comment)}
                     >
                       <Trash2 size={11} /> Delete
                     </button>
@@ -199,6 +211,17 @@ export default function CommentsSection({ audioId, ownerId }) {
         <ReportModal
           target={reportTarget}
           onClose={() => setReportTarget(null)}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmModal
+          title="Delete Comment"
+          message="Delete this comment permanently?"
+          confirmLabel="Delete"
+          loading={deleting}
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmDelete(null)}
         />
       )}
     </div>

@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
-import { collection, query, onSnapshot, orderBy, limit, where, doc, updateDoc, deleteDoc, getDoc, getDocs, serverTimestamp, addDoc } from 'firebase/firestore'
+import { collection, query, onSnapshot, orderBy, limit, where, doc, updateDoc, deleteDoc, getDocs, serverTimestamp, addDoc } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useNavigate } from 'react-router-dom'
-import { Shield, Users, Music, MessageCircle, Flag, BarChart2, Trash2, EyeOff, Eye, Ban, RefreshCw, Search } from 'lucide-react'
+import { Shield, Music, Trash2, EyeOff, Eye, Ban, Search } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import ConfirmModal from '../components/ui/ConfirmModal'
 
 const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 
@@ -33,6 +34,8 @@ export default function AdminPage() {
   const [users, setUsers] = useState([])
   const [audioSearch, setAudioSearch] = useState('')
   const [loadingData, setLoadingData] = useState(true)
+  const [confirmDeletePost, setConfirmDeletePost] = useState(null) // post pending delete
+  const [deletingPost, setDeletingPost] = useState(false)
 
   // Auth guard
   useEffect(() => {
@@ -84,16 +87,25 @@ export default function AdminPage() {
     return () => { audioUnsub(); repUnsub(); userUnsub() }
   }, [isOwner])
 
-  async function deleteAudio(post) {
-    if (!confirm(`Delete "${post.title}"? This cannot be undone.`)) return
+  function promptDeleteAudio(post) {
+    setConfirmDeletePost(post)
+  }
+
+  async function deleteAudio() {
+    if (!confirmDeletePost) return
+    setDeletingPost(true)
     try {
-      // Delete R2 files
-      if (post.r2AudioKey) await deleteFromR2(post.r2AudioKey)
-      if (post.r2CoverKey) await deleteFromR2(post.r2CoverKey)
-      await deleteDoc(doc(db, 'audioPosts', post.id))
-      await logAction('delete_audio', post.id, 'Deleted by admin')
+      if (confirmDeletePost.r2AudioKey) await deleteFromR2(confirmDeletePost.r2AudioKey)
+      if (confirmDeletePost.r2CoverKey) await deleteFromR2(confirmDeletePost.r2CoverKey)
+      await deleteDoc(doc(db, 'audioPosts', confirmDeletePost.id))
+      await logAction('delete_audio', confirmDeletePost.id, 'Deleted by admin')
       toast.success('Audio deleted.')
-    } catch { toast.error('Failed to delete.') }
+      setConfirmDeletePost(null)
+    } catch {
+      toast.error('Failed to delete.')
+    } finally {
+      setDeletingPost(false)
+    }
   }
 
   async function hideAudio(post, hidden) {
@@ -196,7 +208,7 @@ export default function AdminPage() {
 
             <div className="section-header"><span className="section-title">🕒 <span>Recent Uploads</span></span></div>
             {audioPosts.slice(0, 5).map(post => (
-              <AdminAudioRow key={post.id} post={post} onDelete={() => deleteAudio(post)} onHide={hide => hideAudio(post, hide)} />
+              <AdminAudioRow key={post.id} post={post} onDelete={() => promptDeleteAudio(post)} onHide={hide => hideAudio(post, hide)} />
             ))}
           </div>
         )}
@@ -214,7 +226,7 @@ export default function AdminPage() {
               />
             </div>
             {filteredAudio.map(post => (
-              <AdminAudioRow key={post.id} post={post} onDelete={() => deleteAudio(post)} onHide={hide => hideAudio(post, hide)} />
+              <AdminAudioRow key={post.id} post={post} onDelete={() => promptDeleteAudio(post)} onHide={hide => hideAudio(post, hide)} />
             ))}
           </div>
         )}
@@ -299,6 +311,17 @@ export default function AdminPage() {
           </div>
         )}
       </div>
+
+      {confirmDeletePost && (
+        <ConfirmModal
+          title="Delete Audio Post"
+          message={`Delete "${confirmDeletePost.title}"? This will permanently remove the audio file and cannot be undone.`}
+          confirmLabel="Delete"
+          loading={deletingPost}
+          onConfirm={deleteAudio}
+          onCancel={() => setConfirmDeletePost(null)}
+        />
+      )}
     </div>
   )
 }
