@@ -1,22 +1,54 @@
-import { useState, useRef, useCallback } from 'react'
-import { ref as storageRef, uploadBytesResumable, getDownloadURL } from 'firebase/storage'
+import { useState, useRef } from 'react'
 import { collection, addDoc, doc, updateDoc, increment, serverTimestamp } from 'firebase/firestore'
-import { storage, db } from '../../firebase/config'
+import { db } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
-import { useNavigate } from 'react-router-dom'
 import { X, Upload, Music, Image as ImageIcon } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 
 const CATEGORIES = ['Music', 'Beats', 'Voice', 'Funny', 'Sound Effects', 'Comedy', 'Remix', 'Instrumental', 'Podcast', 'Other']
-const MAX_DURATION_SECONDS = 8 * 60 // 8 minutes
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024 // 50 MB
+const MAX_DURATION_SECONDS = 8 * 60   // 8 minutes
+const MAX_AUDIO_SIZE = 50 * 1024 * 1024  // 50 MB
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024   // 5 MB
 const ALLOWED_AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/webm']
+const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
+
+async function uploadToR2(file, key, userId, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', `${WORKER_URL}/${key}`)
+    xhr.setRequestHeader('Content-Type', file.type)
+    xhr.setRequestHeader('X-User-Id', userId)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100))
+      }
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const data = JSON.parse(xhr.responseText)
+          resolve(data.url)
+        } catch {
+          reject(new Error('Invalid response from upload server.'))
+        }
+      } else {
+        try {
+          const err = JSON.parse(xhr.responseText)
+          reject(new Error(err.error || `Upload failed (${xhr.status})`))
+        } catch {
+          reject(new Error(`Upload failed (${xhr.status})`))
+        }
+      }
+    }
+    xhr.onerror = () => reject(new Error('Network error during upload.'))
+    xhr.send(file)
+  })
+}
 
 export default function UploadModal({ onClose }) {
   const { user, profile } = useAuth()
   const toast = useToast()
-  const navigate = useNavigate()
 
   const [stage, setStage] = useState('pick')   // pick | info | uploading | done
   const [audioFile, setAudioFile] = useState(null)
@@ -35,10 +67,9 @@ export default function UploadModal({ onClose }) {
 
   function validateAudio(file) {
     if (!file) return 'No file selected.'
-    // Check MIME type
     const mimeOk = ALLOWED_AUDIO_TYPES.includes(file.type) || file.type.startsWith('audio/')
     if (!mimeOk) return `Unsupported file type (${file.type || 'unknown'}). Please use MP3, WAV, M4A, AAC, OGG, or WebM.`
-    if (file.size > MAX_FILE_SIZE_BYTES) return `File too large (${(file.size/1024/1024).toFixed(1)} MB). Maximum is 50 MB.`
+    if (file.size > MAX_AUDIO_SIZE) return `File too large (${(file.size/1024/1024).toFixed(1)} MB). Maximum is 50 MB.`
     return null
   }
 
@@ -46,23 +77,21 @@ export default function UploadModal({ onClose }) {
     const err = validateAudio(file)
     if (err) { toast.error(err); return }
 
-    // Load audio to check duration
     const url = URL.createObjectURL(file)
     const audio = new Audio()
     audio.preload = 'metadata'
     audio.onloadedmetadata = () => {
       URL.revokeObjectURL(url)
       if (audio.duration > MAX_DURATION_SECONDS) {
-        toast.error(`This audio is ${Math.floor(audio.duration/60)}m ${Math.floor(audio.duration%60)}s — maximum is 8 minutes.`)
+        toast.error(`Audio is ${Math.floor(audio.duration/60)}m ${Math.floor(audio.duration%60)}s — maximum is 8 minutes.`)
         return
       }
       if (!isFinite(audio.duration) || audio.duration <= 0) {
-        toast.error('Could not read audio duration. Please check the file.')
+        toast.error('Could not read audio duration. Please try a different file.')
         return
       }
       setAudioMeta({ duration: audio.duration, size: file.size })
       setAudioFile(file)
-      // Pre-fill title from filename
       if (!title) {
         const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')
         setTitle(name.charAt(0).toUpperCase() + name.slice(1))
@@ -78,7 +107,7 @@ export default function UploadModal({ onClose }) {
 
   function handleCoverSelect(file) {
     if (!file.type.startsWith('image/')) { toast.error('Cover must be an image file.'); return }
-    if (file.size > 5 * 1024 * 1024) { toast.error('Cover image must be under 5 MB.'); return }
+    if (file.size > MAX_IMAGE_SIZE) { toast.error('Cover image must be under 5 MB.'); return }
     setCoverFile(file)
     setCoverPreview(URL.createObjectURL(file))
   }
@@ -94,52 +123,44 @@ export default function UploadModal({ onClose }) {
 
     try {
       const audioId = uuidv4()
+      const ext = audioFile.name.split('.').pop().toLowerCase()
+      const audioKey = `audio/${user.uid}/${audioId}/audio.${ext}`
 
-      // Upload audio
-      const audioPath = `audio/${user.uid}/${audioId}/${audioFile.name}`
-      const audioRef = storageRef(storage, audioPath)
-      const audioTask = uploadBytesResumable(audioRef, audioFile, {
-        contentType: audioFile.type,
-        customMetadata: { uploadedBy: user.uid, audioId }
-      })
+      // Upload audio to R2
+      const audioURL = await uploadToR2(
+        audioFile,
+        audioKey,
+        user.uid,
+        (pct) => setUploadProgress(Math.round(pct * (coverFile ? 0.7 : 0.9)))
+      )
 
-      const audioURL = await new Promise((resolve, reject) => {
-        audioTask.on('state_changed',
-          snap => {
-            const pct = (snap.bytesTransferred / snap.totalBytes) * (coverFile ? 70 : 90)
-            setUploadProgress(Math.round(pct))
-          },
-          reject,
-          async () => resolve(await getDownloadURL(audioTask.snapshot.ref))
-        )
-      })
-
+      // Upload cover to R2 (optional)
       let coverURL = null
+      let coverKey = null
       if (coverFile) {
         setUploadStatus('Uploading cover...')
-        const coverPath = `covers/${user.uid}/${audioId}/${coverFile.name}`
-        const coverRef = storageRef(storage, coverPath)
-        const coverTask = uploadBytesResumable(coverRef, coverFile, { contentType: coverFile.type })
-        coverURL = await new Promise((resolve, reject) => {
-          coverTask.on('state_changed',
-            snap => {
-              const pct = 70 + (snap.bytesTransferred / snap.totalBytes) * 20
-              setUploadProgress(Math.round(pct))
-            },
-            reject,
-            async () => resolve(await getDownloadURL(coverTask.snapshot.ref))
-          )
-        })
+        const imgExt = coverFile.name.split('.').pop().toLowerCase()
+        coverKey = `covers/${user.uid}/${audioId}/cover.${imgExt}`
+        coverURL = await uploadToR2(
+          coverFile,
+          coverKey,
+          user.uid,
+          (pct) => setUploadProgress(70 + Math.round(pct * 0.2))
+        )
       }
 
       setUploadStatus('Processing...')
       setUploadProgress(95)
 
       // Parse tags
-      const parsedTags = tags.split(',').map(t => t.trim().toLowerCase().replace(/[^a-z0-9]/g, '')).filter(Boolean).slice(0, 10)
+      const parsedTags = tags
+        .split(',')
+        .map(t => t.trim().toLowerCase().replace(/[^a-z0-9]/g, ''))
+        .filter(Boolean)
+        .slice(0, 10)
 
-      // Save to Firestore
-      const docData = {
+      // Save metadata to Firestore
+      await addDoc(collection(db, 'audioPosts'), {
         title: title.trim(),
         description: description.trim(),
         category,
@@ -156,15 +177,15 @@ export default function UploadModal({ onClose }) {
         playCount: 0,
         createdAt: serverTimestamp(),
         hidden: false,
-        storagePath: audioPath,
-        coverStoragePath: coverFile ? `covers/${user.uid}/${audioId}/${coverFile.name}` : null
-      }
+        // R2 keys for deletion
+        r2AudioKey: audioKey,
+        r2CoverKey: coverKey || null,
+        // Storage provider flag
+        storageProvider: 'r2'
+      })
 
-      await addDoc(collection(db, 'audioPosts'), docData)
-
-      // Update user audioCount
-      const userRef = doc(db, 'users', user.uid)
-      await updateDoc(userRef, { audioCount: increment(1) }).catch(() => {})
+      // Update user audio count
+      await updateDoc(doc(db, 'users', user.uid), { audioCount: increment(1) }).catch(() => {})
 
       setUploadProgress(100)
       setUploadStatus('Published')
@@ -172,8 +193,8 @@ export default function UploadModal({ onClose }) {
       toast.success('Your sound is live! 🎧')
       setTimeout(onClose, 2000)
     } catch (err) {
-      console.error(err)
-      toast.error('Upload failed. Please try again.')
+      console.error('Upload error:', err)
+      toast.error(err.message || 'Upload failed. Please try again.')
       setStage('info')
     }
   }
@@ -199,6 +220,7 @@ export default function UploadModal({ onClose }) {
         </div>
 
         <div className="modal-body">
+
           {/* STAGE: Pick file */}
           {stage === 'pick' && (
             <div>
@@ -211,12 +233,8 @@ export default function UploadModal({ onClose }) {
               >
                 <Music size={40} style={{ color: 'var(--neon-blue)', marginBottom: '0.75rem', opacity: 0.8 }} />
                 <p style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '1rem', marginBottom: '0.5rem' }}>Tap to select audio</p>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
-                  MP3, WAV, M4A, AAC, OGG, WebM
-                </p>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                  Maximum 8 minutes · 50 MB
-                </p>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>MP3, WAV, M4A, AAC, OGG, WebM</p>
+                <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Maximum 8 minutes · 50 MB</p>
               </div>
               <input
                 ref={audioInputRef}
@@ -234,7 +252,7 @@ export default function UploadModal({ onClose }) {
           {/* STAGE: Info */}
           {stage === 'info' && (
             <div>
-              {/* Selected file */}
+              {/* Selected file pill */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', background: 'var(--bg-surface)', borderRadius: 8, marginBottom: '1rem' }}>
                 <Music size={20} style={{ color: 'var(--neon-blue)', flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -253,11 +271,7 @@ export default function UploadModal({ onClose }) {
                 <label className="form-label" style={{ display: 'block', marginBottom: '0.35rem' }}>Cover Image (optional)</label>
                 <div
                   onClick={() => coverInputRef.current?.click()}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem',
-                    border: '1px dashed var(--border)', borderRadius: 8, cursor: 'pointer',
-                    background: 'var(--bg-surface)', transition: 'var(--transition)'
-                  }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', border: '1px dashed var(--border)', borderRadius: 8, cursor: 'pointer', background: 'var(--bg-surface)' }}
                 >
                   {coverPreview
                     ? <img src={coverPreview} alt="Cover" style={{ width: 48, height: 48, borderRadius: 6, objectFit: 'cover' }} />
@@ -267,41 +281,19 @@ export default function UploadModal({ onClose }) {
                     {coverFile ? coverFile.name : 'Tap to add cover art'}
                   </span>
                 </div>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={e => e.target.files[0] && handleCoverSelect(e.target.files[0])}
-                />
+                <input ref={coverInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => e.target.files[0] && handleCoverSelect(e.target.files[0])} />
               </div>
 
-              {/* Title */}
               <div className="form-group">
                 <label className="form-label">Title *</label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="Give your sound a name"
-                  maxLength={80}
-                  required
-                />
+                <input type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder="Give your sound a name" maxLength={80} required />
               </div>
 
-              {/* Description */}
               <div className="form-group">
                 <label className="form-label">Description</label>
-                <textarea
-                  value={description}
-                  onChange={e => setDescription(e.target.value)}
-                  placeholder="Tell people about this sound…"
-                  rows={2}
-                  maxLength={500}
-                />
+                <textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Tell people about this sound…" rows={2} maxLength={500} />
               </div>
 
-              {/* Category */}
               <div className="form-group">
                 <label className="form-label">Category</label>
                 <select value={category} onChange={e => setCategory(e.target.value)}>
@@ -309,16 +301,9 @@ export default function UploadModal({ onClose }) {
                 </select>
               </div>
 
-              {/* Tags */}
               <div className="form-group">
                 <label className="form-label">Tags (comma separated)</label>
-                <input
-                  type="text"
-                  value={tags}
-                  onChange={e => setTags(e.target.value)}
-                  placeholder="bass, chill, remix"
-                  maxLength={200}
-                />
+                <input type="text" value={tags} onChange={e => setTags(e.target.value)} placeholder="bass, chill, remix" maxLength={200} />
               </div>
 
               <button className="btn btn-primary w-full" style={{ marginTop: '0.5rem' }} onClick={handlePublish}>
@@ -331,9 +316,7 @@ export default function UploadModal({ onClose }) {
           {stage === 'uploading' && (
             <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
               <div style={{ marginBottom: '1.5rem' }}>
-                <div style={{ fontFamily: 'var(--font-brand)', fontSize: '1.1rem', color: 'var(--neon-blue)', marginBottom: '0.5rem' }}>
-                  {uploadStatus}
-                </div>
+                <div style={{ fontFamily: 'var(--font-brand)', fontSize: '1.1rem', color: 'var(--neon-blue)', marginBottom: '0.5rem' }}>{uploadStatus}</div>
                 <div style={{ fontSize: '2rem', fontFamily: 'var(--font-brand)', fontWeight: 900, color: 'var(--neon-blue-bright)', textShadow: '0 0 20px rgba(0,200,255,0.5)' }}>
                   {uploadProgress}%
                 </div>
@@ -349,12 +332,11 @@ export default function UploadModal({ onClose }) {
           {stage === 'done' && (
             <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
               <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>🎧</div>
-              <div style={{ fontFamily: 'var(--font-brand)', fontSize: '1.2rem', color: 'var(--success)', marginBottom: '0.5rem' }}>
-                Published!
-              </div>
+              <div style={{ fontFamily: 'var(--font-brand)', fontSize: '1.2rem', color: 'var(--success)', marginBottom: '0.5rem' }}>Published!</div>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Your sound is live for the community.</p>
             </div>
           )}
+
         </div>
       </div>
     </div>

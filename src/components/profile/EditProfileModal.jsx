@@ -1,11 +1,37 @@
 import { useState } from 'react'
 import { doc, updateDoc } from 'firebase/firestore'
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage'
 import { updateProfile } from 'firebase/auth'
-import { db, storage, auth } from '../../firebase/config'
+import { db, auth } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { X, Camera } from 'lucide-react'
+
+const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
+
+async function uploadAvatarToR2(file, userId) {
+  const ext = file.name.split('.').pop().toLowerCase()
+  const key = `avatars/${userId}/profile.${ext}`
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 30000)
+  try {
+    const res = await fetch(`${WORKER_URL}/${key}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type, 'X-User-Id': userId },
+      body: file,
+      signal: controller.signal
+    })
+    clearTimeout(timeout)
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      throw new Error(err.error || `Upload failed (${res.status})`)
+    }
+    const data = await res.json()
+    return data.url
+  } catch (err) {
+    clearTimeout(timeout)
+    throw err
+  }
+}
 
 export default function EditProfileModal({ profile, onClose }) {
   const { user } = useAuth()
@@ -34,10 +60,7 @@ export default function EditProfileModal({ profile, onClose }) {
       let photoURL = profile?.photoURL || null
 
       if (photoFile) {
-        const path = `avatars/${user.uid}/profile.${photoFile.name.split('.').pop()}`
-        const ref = storageRef(storage, path)
-        await uploadBytes(ref, photoFile, { contentType: photoFile.type })
-        photoURL = await getDownloadURL(ref)
+        photoURL = await uploadAvatarToR2(photoFile, user.uid)
       }
 
       const updates = {

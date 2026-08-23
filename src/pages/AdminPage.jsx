@@ -1,12 +1,23 @@
 import { useState, useEffect } from 'react'
 import { collection, query, onSnapshot, orderBy, limit, where, doc, updateDoc, deleteDoc, getDoc, getDocs, serverTimestamp, addDoc } from 'firebase/firestore'
-import { ref as storageRef, deleteObject } from 'firebase/storage'
-import { db, storage } from '../firebase/config'
+import { db } from '../firebase/config'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { useNavigate } from 'react-router-dom'
 import { Shield, Users, Music, MessageCircle, Flag, BarChart2, Trash2, EyeOff, Eye, Ban, RefreshCw, Search } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+
+const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
+
+async function deleteFromR2(key) {
+  if (!key) return
+  try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 15000)
+    await fetch(`${WORKER_URL}/${key}`, { method: 'DELETE', signal: controller.signal })
+    clearTimeout(timeout)
+  } catch {}
+}
 import TopBar from '../components/layout/TopBar'
 
 const TABS = ['Dashboard', 'Audio', 'Comments', 'Reports', 'Users']
@@ -76,15 +87,10 @@ export default function AdminPage() {
   async function deleteAudio(post) {
     if (!confirm(`Delete "${post.title}"? This cannot be undone.`)) return
     try {
-      // Delete storage file
-      if (post.storagePath) {
-        await deleteObject(storageRef(storage, post.storagePath)).catch(() => {})
-      }
-      if (post.coverStoragePath) {
-        await deleteObject(storageRef(storage, post.coverStoragePath)).catch(() => {})
-      }
+      // Delete R2 files
+      if (post.r2AudioKey) await deleteFromR2(post.r2AudioKey)
+      if (post.r2CoverKey) await deleteFromR2(post.r2CoverKey)
       await deleteDoc(doc(db, 'audioPosts', post.id))
-      // Log moderation action
       await logAction('delete_audio', post.id, 'Deleted by admin')
       toast.success('Audio deleted.')
     } catch { toast.error('Failed to delete.') }

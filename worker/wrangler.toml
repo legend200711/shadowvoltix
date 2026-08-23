@@ -1,0 +1,10 @@
+name = "shadow-nexus-dj-upload"
+main = "index.js"
+compatibility_date = "2024-01-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "legend"
+
+[vars]
+PUBLIC_BASE_URL = "https://pub-1cb8318faddb49f0b2c91fbd098c271f.r2.dev"

@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
-  doc, getDoc, onSnapshot, collection, query,
+  doc, onSnapshot, collection, query,
   where, orderBy, limit, getDocs, updateDoc
 } from 'firebase/firestore'
-import { ref as storageRef, deleteObject } from 'firebase/storage'
-import { db, storage } from '../firebase/config'
+import { db } from '../firebase/config'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import AudioCard from '../components/audio/AudioCard'

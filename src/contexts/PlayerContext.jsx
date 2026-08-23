@@ -18,6 +18,15 @@ export function PlayerProvider({ children }) {
     if (audioRef.current) {
       audioRef.current.pause()
     }
+    // Allow null to clear/close the player
+    if (!trackObj) {
+      setTrack(null)
+      setPlaying(false)
+      setProgress(0)
+      setCurrentTime(0)
+      setDuration(0)
+      return
+    }
     setTrack(trackObj)
     setProgress(0)
     setCurrentTime(0)
