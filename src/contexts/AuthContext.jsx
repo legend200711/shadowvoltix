@@ -3,12 +3,22 @@ import {
   onAuthStateChanged, signOut as fbSignOut,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, deleteUser,
-  GoogleAuthProvider, signInWithPopup, updateProfile
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+  getRedirectResult, updateProfile
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase/config'
 
 const AuthContext = createContext(null)
+
+// Detect mobile/in-app browsers that block popups — use redirect on those.
+// Covers Android Chrome, Android WebView, iOS Safari, Instagram/Facebook in-app.
+function isMobileBrowser() {
+  const ua = navigator.userAgent || ''
+  return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) ||
+    // iOS Safari doesn't support popups in PWA standalone mode
+    (window.navigator.standalone === true)
+}
 
 // Distinguish a real Firestore permission error from "document doesn't exist"
 function isPermissionError(err) {
@@ -29,6 +39,18 @@ export function AuthProvider({ children }) {
       console.warn('[AuthContext] Auth state timeout — forcing loading=false')
       setLoading(false)
     }, 15000)
+
+    // Handle the result of a signInWithRedirect() call — fires on page load
+    // after the Google auth redirect returns.  Must be called before
+    // onAuthStateChanged so any redirect error surfaces correctly.
+    getRedirectResult(auth).catch(err => {
+      // Only log — onAuthStateChanged handles the success case automatically.
+      // Errors here (e.g., unauthorized domain, closed by user) get surfaced
+      // via the signInGoogle rejection that the UI catches.
+      if (err?.code && err.code !== 'auth/redirect-cancelled-by-user') {
+        console.warn('[AuthContext] getRedirectResult error:', err.code, err.message)
+      }
+    })
 
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       clearTimeout(authTimeout)
@@ -142,9 +164,18 @@ export function AuthProvider({ children }) {
 
   async function signInGoogle() {
     const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ prompt: 'select_account' })
+
+    if (isMobileBrowser()) {
+      // Mobile browsers block popups — use redirect flow instead.
+      // The page will reload; onAuthStateChanged picks up the user on return.
+      await signInWithRedirect(auth, provider)
+      // signInWithRedirect navigates away, so the lines below never run.
+      return null
+    }
+
+    // Desktop: popup flow — profile loaded immediately before .then() resolves
     const cred = await signInWithPopup(auth, provider)
-    // onAuthStateChanged fires too, but call directly to guarantee
-    // profile is loaded before the caller's .then() resolves
     await loadOrCreateProfile(cred.user)
     return cred.user
   }

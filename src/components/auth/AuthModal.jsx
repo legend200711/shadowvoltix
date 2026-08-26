@@ -53,16 +53,28 @@ export default function AuthModal({ onClose }) {
     setError('')
     setLoading(true)
     try {
-      await signInGoogle()
-      toast.success('Signed in with Google!')
-      onClose()
+      const result = await signInGoogle()
+      // result is null when signInWithRedirect was used (page navigates away).
+      // In that case, do not call onClose — the page will reload after redirect.
+      if (result !== null) {
+        toast.success('Signed in with Google!')
+        onClose()
+      }
+      // If result is null, the browser is redirecting — just leave loading=true
+      // so the UI shows a spinner until the page unloads.
     } catch (err) {
       const msgs = {
-        'auth/popup-closed-by-user': 'Sign-in cancelled.',
-        'auth/popup-blocked': 'Pop-up blocked. Please allow pop-ups for this site.',
+        'auth/popup-closed-by-user':   'Sign-in cancelled.',
+        'auth/popup-blocked':          'Pop-up blocked. Please allow pop-ups for this site.',
+        'auth/cancelled-popup-request':'Sign-in cancelled.',
+        'auth/unauthorized-domain':    'This domain is not authorized in Firebase. Contact the site owner.',
+        'auth/operation-not-allowed':  'Google sign-in is not enabled. Contact the site owner.',
+        'auth/network-request-failed': 'Network error. Check your connection and try again.',
+        'auth/redirect-cancelled-by-user': 'Sign-in cancelled.',
+        'auth/user-disabled':          'This account has been disabled.',
       }
-      setError(msgs[err.code] || 'Google sign-in failed.')
-    } finally {
+      const message = msgs[err?.code] || `Google sign-in failed. (${err?.code || err?.message || 'unknown error'})`
+      setError(message)
       setLoading(false)
     }
   }

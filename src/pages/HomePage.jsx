@@ -225,7 +225,7 @@ export default function HomePage() {
                 {error === 'not-found' && (
                   <>
                     <strong style={{ color: 'var(--neon-blue)' }}>Fix:</strong> Go to{' '}
-                    <a href="https://console.firebase.google.com/project/shadow-e90d1/firestore" target="_blank" rel="noopener noreferrer">
+                    <a href="https://console.firebase.google.com/project/tsssssssssssssss-6f760/firestore" target="_blank" rel="noopener noreferrer">
                       Firebase Console → Firestore
                     </a>{' '}
                     and click <strong>Create database</strong>.

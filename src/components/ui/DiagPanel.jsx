@@ -65,7 +65,7 @@ export default function DiagPanel() {
     console.log('EMAIL:', user.email)
     console.log('DISPLAY NAME:', user.displayName)
     console.log('PROFILE PATH:', `users/${user.uid}`)
-    console.log('FIREBASE PROJECT:', 'shadow-e90d1')
+    console.log('FIREBASE PROJECT:', 'tsssssssssssssss-6f760')
     console.groupEnd()
   }, [user?.uid])
 
@@ -104,7 +104,7 @@ export default function DiagPanel() {
 
       {!minimized && (
         <>
-          {row('FIREBASE', 'shadow-e90d1', '#888')}
+          {row('FIREBASE', 'tsssssssssssssss-6f760', '#888')}
           {row('FIRESTORE', firestoreStatus, statusColor(firestoreStatus))}
           {row('AUTH', loading ? 'INITIALIZING' : user ? 'LOGGED IN' : 'LOGGED OUT', statusColor(loading ? 'INITIALIZING' : user ? 'OK ✓' : 'OUT'))}
           {row('UID', user?.uid || 'NONE', user ? '#00ff88' : '#ff3366')}
