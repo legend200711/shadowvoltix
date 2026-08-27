@@ -109,6 +109,8 @@ button {
   background: none;
   transition: var(--transition);
   -webkit-tap-highlight-color: transparent;
+  /* Eliminate 300ms tap delay on mobile browsers */
+  touch-action: manipulation;
 }
 
 input, textarea, select {
@@ -357,6 +359,8 @@ input::placeholder, textarea::placeholder {
   align-items: flex-end;
   justify-content: center;
   animation: fadeIn 0.2s ease;
+  /* Prevent the page behind scrolling when the modal is open on mobile */
+  overscroll-behavior: contain;
 }
 
 .modal-overlay.center {
@@ -373,8 +377,14 @@ input::placeholder, textarea::placeholder {
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   width: 100%;
   max-width: 480px;
+  /* Use dvh on modern browsers, fall back to 90vh */
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
+  /* Smooth momentum scrolling on iOS */
+  -webkit-overflow-scrolling: touch;
+  /* Don't let the scroll escape into the page behind */
+  overscroll-behavior: contain;
   animation: slideUp 0.3s cubic-bezier(0.4,0,0.2,1);
 }
 

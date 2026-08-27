@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import {
   onAuthStateChanged, signOut as fbSignOut,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -25,12 +25,47 @@ function isPermissionError(err) {
   return err?.code === 'permission-denied' || err?.code === 'PERMISSION_DENIED'
 }
 
+// Human-readable messages for Firebase Auth error codes
+const AUTH_ERROR_MESSAGES = {
+  'auth/user-not-found':              'No account found with that email.',
+  'auth/wrong-password':              'Incorrect password.',
+  'auth/invalid-credential':          'Incorrect email or password.',
+  'auth/email-already-in-use':        'Email already in use. Try signing in instead.',
+  'auth/weak-password':               'Password is too weak (minimum 8 characters).',
+  'auth/invalid-email':               'Invalid email address.',
+  'auth/too-many-requests':           'Too many attempts. Please try again later.',
+  'auth/popup-closed-by-user':        'Sign-in cancelled.',
+  'auth/popup-blocked':               'Pop-up blocked. Please allow pop-ups for this site.',
+  'auth/cancelled-popup-request':     'Sign-in cancelled.',
+  'auth/operation-not-allowed':       'This sign-in method is not enabled. Contact the site owner.',
+  'auth/network-request-failed':      'Network error. Check your connection and try again.',
+  'auth/internal-error':              'An internal error occurred. Please try again.',
+  'auth/admin-restricted-operation':  'Sign-up is currently disabled.',
+  'auth/unauthorized-domain':         'This domain is not authorized. Contact the site owner.',
+  'auth/redirect-cancelled-by-user':  'Sign-in cancelled.',
+  'auth/user-disabled':               'This account has been disabled.',
+  'auth/account-exists-with-different-credential':
+                                      'An account already exists with a different sign-in method.',
+}
+
+export function authErrorMessage(err) {
+  if (!err) return 'Something went wrong.'
+  return AUTH_ERROR_MESSAGES[err.code]
+    || `${err.message || 'Something went wrong.'} (${err.code || 'unknown'})`
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [profileError, setProfileError] = useState(null)   // 'permission' | 'network' | null
   const [isOwner, setIsOwner] = useState(false)
   const [loading, setLoading] = useState(true)             // true until auth state known
+  // Stores any error that came back from a signInWithRedirect() call so the
+  // UI can display it after the page reloads (the modal will be remounted).
+  const [redirectError, setRedirectError] = useState(null)
+  // Pending redirect resolvers — lets signInGoogle() await getRedirectResult.
+  const redirectResolveRef = useRef(null)
+  const redirectRejectRef  = useRef(null)
 
   useEffect(() => {
     // Safety net: if onAuthStateChanged never fires (SDK init failure,
@@ -41,16 +76,33 @@ export function AuthProvider({ children }) {
     }, 15000)
 
     // Handle the result of a signInWithRedirect() call — fires on page load
-    // after the Google auth redirect returns.  Must be called before
-    // onAuthStateChanged so any redirect error surfaces correctly.
-    getRedirectResult(auth).catch(err => {
-      // Only log — onAuthStateChanged handles the success case automatically.
-      // Errors here (e.g., unauthorized domain, closed by user) get surfaced
-      // via the signInGoogle rejection that the UI catches.
-      if (err?.code && err.code !== 'auth/redirect-cancelled-by-user') {
-        console.warn('[AuthContext] getRedirectResult error:', err.code, err.message)
-      }
-    })
+    // after the Google auth redirect returns.  Must be called immediately on
+    // mount so the result is captured before anything else runs.
+    getRedirectResult(auth)
+      .then(result => {
+        // null = no pending redirect (normal page load), ignore.
+        if (result) {
+          console.log('[AuthContext] getRedirectResult success, uid:', result.user?.uid)
+          // onAuthStateChanged will fire with the user — nothing to do here.
+        }
+        if (redirectResolveRef.current) {
+          redirectResolveRef.current(result)
+          redirectResolveRef.current = null
+          redirectRejectRef.current  = null
+        }
+      })
+      .catch(err => {
+        // Surface redirect errors so the UI can display them after page reload.
+        if (err?.code && err.code !== 'auth/redirect-cancelled-by-user') {
+          console.warn('[AuthContext] getRedirectResult error:', err.code, err.message)
+          setRedirectError(err)
+        }
+        if (redirectRejectRef.current) {
+          redirectRejectRef.current(err)
+          redirectResolveRef.current = null
+          redirectRejectRef.current  = null
+        }
+      })
 
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       clearTimeout(authTimeout)
@@ -180,6 +232,10 @@ export function AuthProvider({ children }) {
     return cred.user
   }
 
+  function clearRedirectError() {
+    setRedirectError(null)
+  }
+
   async function signOut() {
     await fbSignOut(auth)
   }
@@ -199,8 +255,10 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, profile, profileError, isOwner, loading,
+      redirectError, clearRedirectError,
       signUpEmail, signInEmail, signInGoogle,
-      signOut, resetPassword, deleteAccount, refreshProfile
+      signOut, resetPassword, deleteAccount, refreshProfile,
+      authErrorMessage,
     }}>
       {children}
     </AuthContext.Provider>

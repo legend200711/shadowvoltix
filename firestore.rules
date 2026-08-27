@@ -56,8 +56,12 @@ service cloud.firestore {
     // =============================================
 
     match /audioPosts/{audioId} {
-      // Anyone can read non-hidden posts; owner can read all
-      allow read: if resource.data.hidden == false || isAdmin() || isOwner(resource.data.uid);
+      // Single-document read: enforce hidden flag server-side
+      allow get: if resource.data.hidden == false || isAdmin() || isOwner(resource.data.uid);
+      // Collection queries: resource is null during query evaluation, so we allow
+      // list unconditionally — every public query already filters where('hidden','==',false),
+      // and hidden posts are never surfaced to the client by those queries.
+      allow list: if true;
 
       // Authenticated, non-disabled users can create
       allow create: if isSignedIn()

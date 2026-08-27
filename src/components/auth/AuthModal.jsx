@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { X } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { authErrorMessage } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 
 export default function AuthModal({ onClose }) {
@@ -10,8 +11,19 @@ export default function AuthModal({ onClose }) {
   const [displayName, setDisplayName] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const { signInEmail, signUpEmail, signInGoogle, resetPassword } = useAuth()
+  const { signInEmail, signUpEmail, signInGoogle, resetPassword, redirectError, clearRedirectError } = useAuth()
   const toast = useToast()
+
+  // Show any error that came back from a signInWithRedirect() call on mount.
+  // This fires when the user returns from the Google auth page and the modal
+  // is re-created (page reload after redirect).
+  useEffect(() => {
+    if (redirectError) {
+      setError(authErrorMessage(redirectError))
+      clearRedirectError()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function handleSubmit(e) {
     e?.preventDefault()
@@ -34,22 +46,8 @@ export default function AuthModal({ onClose }) {
         setMode('signin')
       }
     } catch (err) {
-      console.error('[AuthModal] error:', err?.code, err?.message)
-      const msgs = {
-        'auth/user-not-found':          'No account found with that email.',
-        'auth/wrong-password':          'Incorrect password.',
-        'auth/invalid-credential':      'Incorrect email or password.',
-        'auth/email-already-in-use':    'Email already in use. Try signing in instead.',
-        'auth/weak-password':           'Password is too weak (minimum 8 characters).',
-        'auth/invalid-email':           'Invalid email address.',
-        'auth/too-many-requests':       'Too many attempts. Please try again later.',
-        'auth/popup-closed-by-user':    'Sign-in cancelled.',
-        'auth/operation-not-allowed':   'Email/password sign-in is not enabled. Please contact the site owner.',
-        'auth/network-request-failed':  'Network error. Check your connection and try again.',
-        'auth/internal-error':          'An internal error occurred. Please try again.',
-        'auth/admin-restricted-operation': 'Sign-up is currently disabled. Please try again later.',
-      }
-      setError(msgs[err.code] || `${err.message || 'Something went wrong.'} (${err.code || 'unknown'})`)
+      console.error('[AuthModal] handleSubmit error:', err?.code, err?.message)
+      setError(authErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -66,21 +64,11 @@ export default function AuthModal({ onClose }) {
         toast.success('Signed in with Google!')
         onClose()
       }
-      // If result is null, the browser is redirecting — just leave loading=true
+      // If result is null, the browser is redirecting — leave loading=true
       // so the UI shows a spinner until the page unloads.
     } catch (err) {
-      const msgs = {
-        'auth/popup-closed-by-user':   'Sign-in cancelled.',
-        'auth/popup-blocked':          'Pop-up blocked. Please allow pop-ups for this site.',
-        'auth/cancelled-popup-request':'Sign-in cancelled.',
-        'auth/unauthorized-domain':    'This domain is not authorized in Firebase. Contact the site owner.',
-        'auth/operation-not-allowed':  'Google sign-in is not enabled. Contact the site owner.',
-        'auth/network-request-failed': 'Network error. Check your connection and try again.',
-        'auth/redirect-cancelled-by-user': 'Sign-in cancelled.',
-        'auth/user-disabled':          'This account has been disabled.',
-      }
-      const message = msgs[err?.code] || `Google sign-in failed. (${err?.code || err?.message || 'unknown error'})`
-      setError(message)
+      console.error('[AuthModal] handleGoogle error:', err?.code, err?.message)
+      setError(authErrorMessage(err))
       setLoading(false)
     }
   }
@@ -180,9 +168,8 @@ export default function AuthModal({ onClose }) {
 
             <button
               className="btn btn-primary w-full"
-              type="button"
+              type="submit"
               disabled={loading}
-              onClick={handleSubmit}
               style={{ minHeight: 48, fontSize: '1rem' }}
             >
               {loading ? <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : titles[mode]}
