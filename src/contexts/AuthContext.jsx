@@ -1,24 +1,14 @@
-import { createContext, useContext, useState, useEffect, useRef } from 'react'
+import { createContext, useContext, useState, useEffect } from 'react'
 import {
   onAuthStateChanged, signOut as fbSignOut,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
   sendPasswordResetEmail, sendEmailVerification, deleteUser,
-  GoogleAuthProvider, signInWithPopup, signInWithRedirect,
-  getRedirectResult, updateProfile
+  updateProfile
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from '../firebase/config'
 
 const AuthContext = createContext(null)
-
-// Detect mobile/in-app browsers that block popups — use redirect on those.
-// Covers Android Chrome, Android WebView, iOS Safari, Instagram/Facebook in-app.
-function isMobileBrowser() {
-  const ua = navigator.userAgent || ''
-  return /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(ua) ||
-    // iOS Safari doesn't support popups in PWA standalone mode
-    (window.navigator.standalone === true)
-}
 
 // Distinguish a real Firestore permission error from "document doesn't exist"
 function isPermissionError(err) {
@@ -60,12 +50,6 @@ export function AuthProvider({ children }) {
   const [profileError, setProfileError] = useState(null)   // 'permission' | 'network' | null
   const [isOwner, setIsOwner] = useState(false)
   const [loading, setLoading] = useState(true)             // true until auth state known
-  // Stores any error that came back from a signInWithRedirect() call so the
-  // UI can display it after the page reloads (the modal will be remounted).
-  const [redirectError, setRedirectError] = useState(null)
-  // Pending redirect resolvers — lets signInGoogle() await getRedirectResult.
-  const redirectResolveRef = useRef(null)
-  const redirectRejectRef  = useRef(null)
 
   useEffect(() => {
     // Safety net: if onAuthStateChanged never fires (SDK init failure,
@@ -74,35 +58,6 @@ export function AuthProvider({ children }) {
       console.warn('[AuthContext] Auth state timeout — forcing loading=false')
       setLoading(false)
     }, 15000)
-
-    // Handle the result of a signInWithRedirect() call — fires on page load
-    // after the Google auth redirect returns.  Must be called immediately on
-    // mount so the result is captured before anything else runs.
-    getRedirectResult(auth)
-      .then(result => {
-        // null = no pending redirect (normal page load), ignore.
-        if (result) {
-          console.log('[AuthContext] getRedirectResult success, uid:', result.user?.uid)
-          // onAuthStateChanged will fire with the user — nothing to do here.
-        }
-        if (redirectResolveRef.current) {
-          redirectResolveRef.current(result)
-          redirectResolveRef.current = null
-          redirectRejectRef.current  = null
-        }
-      })
-      .catch(err => {
-        // Surface redirect errors so the UI can display them after page reload.
-        if (err?.code && err.code !== 'auth/redirect-cancelled-by-user') {
-          console.warn('[AuthContext] getRedirectResult error:', err.code, err.message)
-          setRedirectError(err)
-        }
-        if (redirectRejectRef.current) {
-          redirectRejectRef.current(err)
-          redirectResolveRef.current = null
-          redirectRejectRef.current  = null
-        }
-      })
 
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       clearTimeout(authTimeout)
@@ -214,60 +169,6 @@ export function AuthProvider({ children }) {
     return signInWithEmailAndPassword(auth, email, password)
   }
 
-  async function signInGoogle() {
-    const provider = new GoogleAuthProvider()
-    provider.setCustomParameters({ prompt: 'select_account' })
-
-    // Always use redirect on mobile/WebView/PWA standalone.
-    // Also use redirect on desktop if the page is served from a custom domain
-    // that isn't remix-studio-4bf8a.firebaseapp.com — cross-origin popups are
-    // blocked by Chrome/Safari when the OAuth handler domain differs from the
-    // page's domain and the page domain isn't in Firebase's authorized list.
-    // Redirect works regardless of domain as long as authDomain is correct.
-    if (isMobileBrowser() || _shouldUseRedirect()) {
-      await signInWithRedirect(auth, provider)
-      // signInWithRedirect navigates away — lines below never run.
-      return null
-    }
-
-    // Desktop on localhost or firebaseapp.com: try popup, fall back to redirect
-    // if the browser blocks it (e.g. Safari ITP, popup blocker).
-    try {
-      const cred = await signInWithPopup(auth, provider)
-      await loadOrCreateProfile(cred.user)
-      return cred.user
-    } catch (err) {
-      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
-        // Popup blocked or closed — silently fall back to redirect
-        await signInWithRedirect(auth, provider)
-        return null
-      }
-      throw err
-    }
-  }
-
-  // Use redirect when the page origin is a custom domain (not localhost and not
-  // the Firebase-owned *.firebaseapp.com or *.web.app domains).  Custom domains
-  // need to be in Firebase's authorized list; even when they are, cross-origin
-  // popups can be unreliable.  Redirect is always safe.
-  function _shouldUseRedirect() {
-    try {
-      const host = window.location.hostname
-      return (
-        host !== 'localhost' &&
-        host !== '127.0.0.1' &&
-        !host.endsWith('.firebaseapp.com') &&
-        !host.endsWith('.web.app')
-      )
-    } catch {
-      return false
-    }
-  }
-
-  function clearRedirectError() {
-    setRedirectError(null)
-  }
-
   async function signOut() {
     await fbSignOut(auth)
   }
@@ -287,8 +188,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthContext.Provider value={{
       user, profile, profileError, isOwner, loading,
-      redirectError, clearRedirectError,
-      signUpEmail, signInEmail, signInGoogle,
+      signUpEmail, signInEmail,
       signOut, resetPassword, deleteAccount, refreshProfile,
       authErrorMessage,
     }}>
