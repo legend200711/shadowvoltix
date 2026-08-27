@@ -5,7 +5,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
-import { db } from '../../firebase/config'
+import { db, auth } from '../../firebase/config'
 import { doc, getDoc } from 'firebase/firestore'
 
 const isDebugMode = () =>
@@ -104,7 +104,7 @@ export default function DiagPanel() {
 
       {!minimized && (
         <>
-          {row('FIREBASE', 'remix-studio-4bf8a', '#888')}
+          {row('FIREBASE', auth.app.options.projectId, '#888')}
           {row('FIRESTORE', firestoreStatus, statusColor(firestoreStatus))}
           {row('AUTH', loading ? 'INITIALIZING' : user ? 'LOGGED IN' : 'LOGGED OUT', statusColor(loading ? 'INITIALIZING' : user ? 'OK ✓' : 'OUT'))}
           {row('UID', user?.uid || 'NONE', user ? '#00ff88' : '#ff3366')}
