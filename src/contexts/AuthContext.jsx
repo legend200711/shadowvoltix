@@ -218,18 +218,50 @@ export function AuthProvider({ children }) {
     const provider = new GoogleAuthProvider()
     provider.setCustomParameters({ prompt: 'select_account' })
 
-    if (isMobileBrowser()) {
-      // Mobile browsers block popups — use redirect flow instead.
-      // The page will reload; onAuthStateChanged picks up the user on return.
+    // Always use redirect on mobile/WebView/PWA standalone.
+    // Also use redirect on desktop if the page is served from a custom domain
+    // that isn't remix-studio-4bf8a.firebaseapp.com — cross-origin popups are
+    // blocked by Chrome/Safari when the OAuth handler domain differs from the
+    // page's domain and the page domain isn't in Firebase's authorized list.
+    // Redirect works regardless of domain as long as authDomain is correct.
+    if (isMobileBrowser() || _shouldUseRedirect()) {
       await signInWithRedirect(auth, provider)
-      // signInWithRedirect navigates away, so the lines below never run.
+      // signInWithRedirect navigates away — lines below never run.
       return null
     }
 
-    // Desktop: popup flow — profile loaded immediately before .then() resolves
-    const cred = await signInWithPopup(auth, provider)
-    await loadOrCreateProfile(cred.user)
-    return cred.user
+    // Desktop on localhost or firebaseapp.com: try popup, fall back to redirect
+    // if the browser blocks it (e.g. Safari ITP, popup blocker).
+    try {
+      const cred = await signInWithPopup(auth, provider)
+      await loadOrCreateProfile(cred.user)
+      return cred.user
+    } catch (err) {
+      if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request') {
+        // Popup blocked or closed — silently fall back to redirect
+        await signInWithRedirect(auth, provider)
+        return null
+      }
+      throw err
+    }
+  }
+
+  // Use redirect when the page origin is a custom domain (not localhost and not
+  // the Firebase-owned *.firebaseapp.com or *.web.app domains).  Custom domains
+  // need to be in Firebase's authorized list; even when they are, cross-origin
+  // popups can be unreliable.  Redirect is always safe.
+  function _shouldUseRedirect() {
+    try {
+      const host = window.location.hostname
+      return (
+        host !== 'localhost' &&
+        host !== '127.0.0.1' &&
+        !host.endsWith('.firebaseapp.com') &&
+        !host.endsWith('.web.app')
+      )
+    } catch {
+      return false
+    }
   }
 
   function clearRedirectError() {
