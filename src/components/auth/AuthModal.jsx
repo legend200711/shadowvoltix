@@ -34,16 +34,22 @@ export default function AuthModal({ onClose }) {
         setMode('signin')
       }
     } catch (err) {
+      console.error('[AuthModal] error:', err?.code, err?.message)
       const msgs = {
-        'auth/user-not-found': 'No account found with that email.',
-        'auth/wrong-password': 'Incorrect password.',
-        'auth/email-already-in-use': 'Email already in use.',
-        'auth/weak-password': 'Password is too weak.',
-        'auth/invalid-email': 'Invalid email address.',
-        'auth/too-many-requests': 'Too many attempts. Please try again later.',
-        'auth/popup-closed-by-user': 'Sign-in cancelled.',
+        'auth/user-not-found':          'No account found with that email.',
+        'auth/wrong-password':          'Incorrect password.',
+        'auth/invalid-credential':      'Incorrect email or password.',
+        'auth/email-already-in-use':    'Email already in use. Try signing in instead.',
+        'auth/weak-password':           'Password is too weak (minimum 8 characters).',
+        'auth/invalid-email':           'Invalid email address.',
+        'auth/too-many-requests':       'Too many attempts. Please try again later.',
+        'auth/popup-closed-by-user':    'Sign-in cancelled.',
+        'auth/operation-not-allowed':   'Email/password sign-in is not enabled. Please contact the site owner.',
+        'auth/network-request-failed':  'Network error. Check your connection and try again.',
+        'auth/internal-error':          'An internal error occurred. Please try again.',
+        'auth/admin-restricted-operation': 'Sign-up is currently disabled. Please try again later.',
       }
-      setError(msgs[err.code] || err.message || 'Something went wrong.')
+      setError(msgs[err.code] || `${err.message || 'Something went wrong.'} (${err.code || 'unknown'})`)
     } finally {
       setLoading(false)
     }
