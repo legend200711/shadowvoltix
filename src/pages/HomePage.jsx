@@ -92,12 +92,12 @@ function classifyError(err) {
 
 const ERROR_MESSAGES = {
   'permission':  'Permission denied. Check your Firestore security rules.',
-  'offline':     'Unable to connect to Shadow Nexus DJ System. Check your connection.',
+  'offline':     'Unable to connect to ShadowVoltix Audio. Check your connection.',
   'not-found':   'Firestore database not found. Please create the database in Firebase Console.',
   'index':       'A required database index is missing. Run: firebase deploy --only firestore:indexes',
   'quota':       'Firebase quota exceeded. Please try again later.',
-  'timeout':     'Request timed out. Unable to connect to Shadow Nexus DJ System.',
-  'unknown':     'Unable to connect to Shadow Nexus DJ System.',
+  'timeout':     'Request timed out. Unable to connect to ShadowVoltix Audio.',
+  'unknown':     'Unable to connect to ShadowVoltix Audio.',
 }
 
 export default function HomePage() {
@@ -181,7 +181,7 @@ export default function HomePage() {
       {/* Hero */}
       <div className="hero-header">
         <div className="hero-header__brand">
-          <span className="glow-text">Shadow Nexus</span>
+          <span className="glow-text">ShadowVoltix Audio</span>
           <br />
           <span style={{ color: 'var(--text-primary)' }}>Social</span>{' '}
           <span style={{ color: 'var(--neon-blue)' }}>DJ System</span>

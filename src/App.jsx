@@ -39,7 +39,7 @@ function AppShell() {
           textAlign: 'center',
           lineHeight: 1.2
         }}>
-          SHADOW NEXUS<br />DJ SYSTEM
+          SHADOWVOLTIX<br />AUDIO
         </div>
         <div className="spinner" />
         <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', letterSpacing: '0.1em' }}>

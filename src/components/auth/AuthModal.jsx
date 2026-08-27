@@ -96,7 +96,7 @@ export default function AuthModal({ onClose }) {
           {/* Brand */}
           <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
             <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.7rem', letterSpacing: '0.15em', color: 'var(--neon-blue)', textTransform: 'uppercase' }}>
-              Shadow Nexus Social DJ System
+              ShadowVoltix Audio
             </div>
           </div>
 
