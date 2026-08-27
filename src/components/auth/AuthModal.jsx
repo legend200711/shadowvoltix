@@ -14,7 +14,7 @@ export default function AuthModal({ onClose }) {
   const toast = useToast()
 
   async function handleSubmit(e) {
-    e.preventDefault()
+    e?.preventDefault()
     setError('')
     setLoading(true)
     try {
@@ -88,9 +88,18 @@ export default function AuthModal({ onClose }) {
   const titles = { signin: 'Sign In', signup: 'Create Account', reset: 'Reset Password' }
 
   return (
-    <div className="modal-overlay center" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
-        <div className="modal-header">
+    <div className="modal-overlay center" onClick={e => e.target === e.currentTarget && onClose()}
+      style={{ alignItems: 'flex-end', paddingBottom: 0 }}
+    >
+      <div className="modal" style={{
+        borderRadius: '20px 20px 0 0',
+        maxHeight: '92vh',
+        overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
+        width: '100%',
+        maxWidth: 480,
+      }}>
+        <div className="modal-header" style={{ position: 'sticky', top: 0, background: 'var(--bg-card)', zIndex: 1 }}>
           <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '1rem', letterSpacing: '0.1em' }}>
             {titles[mode]}
           </h3>
@@ -98,9 +107,9 @@ export default function AuthModal({ onClose }) {
             <X size={18} />
           </button>
         </div>
-        <div className="modal-body">
+        <div className="modal-body" style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}>
           {/* Brand */}
-          <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
+          <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
             <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.7rem', letterSpacing: '0.15em', color: 'var(--neon-blue)', textTransform: 'uppercase' }}>
               ShadowVoltix Audio
             </div>
@@ -128,7 +137,9 @@ export default function AuthModal({ onClose }) {
             <div className="neon-divider" style={{ marginBottom: '1rem' }} />
           )}
 
-          <form onSubmit={handleSubmit}>
+          {/* NOTE: no `required` on inputs — we validate in JS so browser
+              native validation popups don't silently block submit on mobile */}
+          <form onSubmit={handleSubmit} noValidate>
             {mode === 'signup' && (
               <div className="form-group">
                 <label className="form-label">Display Name</label>
@@ -138,7 +149,7 @@ export default function AuthModal({ onClose }) {
                   value={displayName}
                   onChange={e => setDisplayName(e.target.value)}
                   maxLength={40}
-                  required
+                  autoComplete="name"
                 />
               </div>
             )}
@@ -149,7 +160,6 @@ export default function AuthModal({ onClose }) {
                 placeholder="your@email.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                required
                 autoComplete="email"
               />
             </div>
@@ -161,8 +171,6 @@ export default function AuthModal({ onClose }) {
                   placeholder={mode === 'signup' ? 'At least 8 characters' : '••••••••'}
                   value={password}
                   onChange={e => setPassword(e.target.value)}
-                  required
-                  minLength={mode === 'signup' ? 8 : undefined}
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 />
               </div>
@@ -170,7 +178,13 @@ export default function AuthModal({ onClose }) {
 
             {error && <p className="form-error" style={{ marginBottom: '0.75rem' }}>{error}</p>}
 
-            <button className="btn btn-primary w-full" type="submit" disabled={loading}>
+            <button
+              className="btn btn-primary w-full"
+              type="button"
+              disabled={loading}
+              onClick={handleSubmit}
+              style={{ minHeight: 48, fontSize: '1rem' }}
+            >
               {loading ? <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : titles[mode]}
             </button>
           </form>
