@@ -27,18 +27,11 @@ const AUTH_ERROR_MESSAGES = {
   'auth/weak-password':               'Password is too weak (minimum 8 characters).',
   'auth/invalid-email':               'Invalid email address.',
   'auth/too-many-requests':           'Too many attempts. Please try again later.',
-  'auth/popup-closed-by-user':        'Sign-in cancelled.',
-  'auth/popup-blocked':               'Pop-up blocked. Please allow pop-ups for this site.',
-  'auth/cancelled-popup-request':     'Sign-in cancelled.',
   'auth/operation-not-allowed':       'This sign-in method is not enabled. Contact the site owner.',
   'auth/network-request-failed':      'Network error. Check your connection and try again.',
   'auth/internal-error':              'An internal error occurred. Please try again.',
   'auth/admin-restricted-operation':  'Sign-up is currently disabled.',
-  'auth/unauthorized-domain':         'This domain is not authorized. Contact the site owner.',
-  'auth/redirect-cancelled-by-user':  'Sign-in cancelled.',
   'auth/user-disabled':               'This account has been disabled.',
-  'auth/account-exists-with-different-credential':
-                                      'An account already exists with a different sign-in method.',
 }
 
 export function authErrorMessage(err) {
