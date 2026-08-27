@@ -1,4 +1,4 @@
-# Shadow Nexus Social DJ System
+# ShadowVoltix Audio
 
 > Music. Sounds. Chaos. Creativity.
 
@@ -110,7 +110,7 @@ This app is built as a PWA. To install on Android:
 To package as an APK (optional, advanced):
 ```bash
 npm install -g @capacitor/cli
-npx cap init "Shadow Nexus DJ" com.shadownexus.dj
+npx cap init "ShadowVoltix Audio" com.shadownexus.dj
 npx cap add android
 npx cap copy
 npx cap open android

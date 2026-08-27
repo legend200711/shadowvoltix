@@ -11,8 +11,8 @@ export default defineConfig({
       base: '/',
       includeAssets: ['icons/*.png', '*.svg'],
       manifest: {
-        name: 'Shadow Nexus Social DJ System',
-        short_name: 'Shadow Nexus DJ',
+        name: 'ShadowVoltix Audio',
+        short_name: 'ShadowVoltix Audio',
         description: 'Music. Sounds. Chaos. Creativity.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
