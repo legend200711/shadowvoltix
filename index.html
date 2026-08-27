@@ -3,31 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+
+    <!-- Viewport: viewport-fit=cover lets content extend behind notch/status bar -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="ShadowVoltix Audio — Upload sounds. Drop beats. Find something new." />
+
+    <!-- PWA theme colors -->
     <meta name="theme-color" content="#0a0a0f" />
+    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)" />
+
+    <!-- ── iOS / Safari PWA ── -->
+    <!-- Tells iOS Safari to run as a full-screen standalone app when added to Home Screen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- black-translucent: status bar overlaps the app (no white bar at top) -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="ShadowVoltix Audio" />
+    <meta name="apple-mobile-web-app-title" content="ShadowVoltix" />
+    <!-- Touch icon for Add to Home Screen prompt on iOS -->
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/icons/icon-512.png" />
+
+    <!-- ── Android / Chrome ── -->
+    <!-- Manifest is auto-injected by vite-plugin-pwa at build time -->
+
+    <!-- ── Mobile tweaks ── -->
+    <!-- Prevent iOS from auto-detecting phone numbers as links -->
+    <meta name="format-detection" content="telephone=no" />
+    <!-- Disable tap callout on iOS (long-press menu) -->
+    <meta name="msapplication-tap-highlight" content="no" />
+
     <!-- Open Graph -->
     <meta property="og:title" content="ShadowVoltix Audio" />
-    <meta property="og:description" content="Music. Sounds. Chaos. Creativity." />
-    <meta property="og:type" content="website" />
+    <meta property="og:description" content="Upload sounds. Drop beats. Find something new." />
+    <meta property="og:type" content="music.playlist" />
+
     <title>ShadowVoltix Audio</title>
   </head>
   <body>
-    <!-- Splash screen -->
-    <div id="splash" style="position:fixed;inset:0;background:#0a0a0f;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;transition:opacity 0.4s ease;">
+    <!-- Splash screen
+         padding-top uses env(safe-area-inset-top) so it clears the notch/status bar
+         even before React mounts (important for standalone PWA launch) -->
+    <div id="splash" style="
+      position: fixed;
+      inset: 0;
+      background: #0a0a0f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      z-index: 9999;
+      transition: opacity 0.4s ease;
+    ">
       <div style="font-family:'Courier New',monospace;font-size:0.8rem;font-weight:900;letter-spacing:0.15em;color:#00aaff;text-transform:uppercase;text-align:center;line-height:1.2;text-shadow:0 0 20px rgba(0,170,255,0.6);">
         SHADOWVOLTIX<br/>AUDIO
       </div>
       <div style="margin-top:1rem;width:40px;height:40px;border:3px solid rgba(0,100,255,0.3);border-top-color:#00aaff;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
       <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
     </div>
+
     <div id="root"></div>
+
     <script>
-      // Remove splash after app loads
+      // Remove splash after app mounts
       window.addEventListener('load', function() {
         setTimeout(function() {
           var s = document.getElementById('splash');

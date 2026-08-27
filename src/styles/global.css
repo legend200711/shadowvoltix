@@ -51,6 +51,8 @@ html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  /* Extend background behind status bar in standalone PWA */
+  background-color: #0a0a0f;
 }
 
 body {
@@ -59,8 +61,11 @@ body {
   color: var(--text-primary);
   line-height: 1.6;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+  /* Ensure body fills the full safe area */
+  padding-top: env(safe-area-inset-top);
 }
 
 body::before {
@@ -78,6 +83,7 @@ body::before {
   position: relative;
   z-index: 1;
   min-height: 100vh;
+  min-height: 100dvh;
   padding-bottom: calc(var(--nav-height) + var(--player-height) + env(safe-area-inset-bottom));
 }
 
@@ -467,13 +473,16 @@ input::placeholder, textarea::placeholder {
   bottom: 0;
   left: 0;
   right: 0;
-  height: var(--nav-height);
-  background: rgba(10,10,20,0.95);
+  /* Height grows to absorb the home-indicator safe area */
+  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  background: rgba(10,10,20,0.97);
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
   display: flex;
-  align-items: center;
+  align-items: flex-start; /* items sit at top; safe-area padding pushes them up naturally */
   z-index: 500;
+  /* Push content above the home indicator */
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -540,12 +549,14 @@ input::placeholder, textarea::placeholder {
    ============================================================ */
 .mini-player {
   position: fixed;
-  bottom: var(--nav-height);
+  /* Sit directly above the bottom nav (which already includes safe-area-inset-bottom in its height) */
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
   left: 0;
   right: 0;
   height: var(--player-height);
   background: rgba(14,14,26,0.98);
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--neon-blue-dim);
   box-shadow: 0 -4px 30px rgba(0,150,255,0.1);
   z-index: 400;
@@ -1046,4 +1057,37 @@ input[type="range"]::-webkit-slider-thumb {
 
 @media (max-width: 360px) {
   :root { font-size: 14px; }
+}
+
+/* ============================================================
+   PWA STANDALONE MODE
+   Applied when the app is launched from the home screen icon.
+   In standalone mode there is no browser chrome — we need to
+   make sure our own UI fills the space correctly.
+   ============================================================ */
+
+/* When running as an installed PWA (Android or desktop) */
+@media (display-mode: standalone) {
+  body {
+    /* Already handled by env(safe-area-inset-top) above,
+       but re-state it explicitly for standalone context */
+    padding-top: env(safe-area-inset-top);
+    /* Prevent rubber-band overscroll showing white edges */
+    overscroll-behavior: none;
+  }
+
+  /* Hide any in-page "Install App" banners when already installed */
+  .install-prompt { display: none !important; }
+}
+
+/* iOS standalone quirk: navigator.standalone is true but
+   display-mode media query may not match on older iOS.
+   The safe-area values still apply, handled globally above. */
+
+/* Devices with notch / dynamic island — left & right insets */
+@supports (padding-left: env(safe-area-inset-left)) {
+  .container {
+    padding-left:  max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
 }
