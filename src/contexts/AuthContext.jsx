@@ -10,6 +10,9 @@ import { auth, db } from '../firebase/config'
 
 const AuthContext = createContext(null)
 
+// The one email address that always gets owner/admin access
+const OWNER_EMAIL = 'christijrina46@gmail.com'
+
 // Distinguish a real Firestore permission error from "document doesn't exist"
 function isPermissionError(err) {
   return err?.code === 'permission-denied' || err?.code === 'PERMISSION_DENIED'
@@ -64,12 +67,12 @@ export function AuthProvider({ children }) {
       setProfileError(null)
       if (firebaseUser) {
         setUser(firebaseUser)
-        // Check custom claims for owner role
+        // Owner if custom claim is set OR if email matches the owner address
         try {
           const idTokenResult = await firebaseUser.getIdTokenResult()
-          setIsOwner(!!idTokenResult.claims.owner)
+          setIsOwner(!!idTokenResult.claims.owner || firebaseUser.email === OWNER_EMAIL)
         } catch {
-          setIsOwner(false)
+          setIsOwner(firebaseUser.email === OWNER_EMAIL)
         }
         // Load or create profile — always keyed on uid
         await loadOrCreateProfile(firebaseUser)

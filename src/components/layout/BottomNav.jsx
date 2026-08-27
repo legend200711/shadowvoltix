@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Home, Compass, Plus, Bell, User } from 'lucide-react'
+import { Home, Compass, Plus, Bell, User, Shield } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useState, useEffect } from 'react'
 import { collection, query, where, onSnapshot } from 'firebase/firestore'
@@ -8,7 +8,7 @@ import UploadModal from '../audio/UploadModal'
 import AuthModal from '../auth/AuthModal'
 
 export default function BottomNav() {
-  const { user } = useAuth()
+  const { user, isOwner } = useAuth()
   const navigate = useNavigate()
   const [showUpload, setShowUpload] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
@@ -74,6 +74,13 @@ export default function BottomNav() {
             <User size={20} />
             <span>Profile</span>
           </NavLink>
+
+          {isOwner && (
+            <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
+              <Shield size={20} style={{ color: '#a78bfa' }} />
+              <span style={{ color: '#a78bfa' }}>Admin</span>
+            </NavLink>
+          )}
         </div>
       </nav>
 
