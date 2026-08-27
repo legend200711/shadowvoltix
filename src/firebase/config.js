@@ -6,6 +6,7 @@ import { getStorage } from 'firebase/storage'
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || "AIzaSyB2M8sgU__2s0oVa5y4-s1S294aP5CBdeQ",
   authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || "remix-studio-4bf8a.firebaseapp.com",
+  databaseURL:       "https://remix-studio-4bf8a-default-rtdb.firebaseio.com",
   projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || "remix-studio-4bf8a",
   storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || "remix-studio-4bf8a.firebasestorage.app",
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "220851113113",
