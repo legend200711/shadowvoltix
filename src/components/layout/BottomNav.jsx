@@ -1,7 +1,9 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { Home, Compass, Plus, Bell, User } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { collection, query, where, onSnapshot } from 'firebase/firestore'
+import { db } from '../../firebase/config'
 import UploadModal from '../audio/UploadModal'
 import AuthModal from '../auth/AuthModal'
 
@@ -10,6 +12,18 @@ export default function BottomNav() {
   const navigate = useNavigate()
   const [showUpload, setShowUpload] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (!user) { setUnreadCount(0); return }
+    const q = query(
+      collection(db, 'notifications'),
+      where('recipientUid', '==', user.uid),
+      where('read', '==', false)
+    )
+    const unsub = onSnapshot(q, snap => setUnreadCount(snap.size), () => {})
+    return unsub
+  }, [user])
 
   function handleUploadClick() {
     if (!user) { setShowAuth(true); return }
@@ -44,7 +58,12 @@ export default function BottomNav() {
           </button>
 
           <NavLink to="/notifications" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
-            <Bell size={20} />
+            <div style={{ position: 'relative' }}>
+              <Bell size={20} />
+              {unreadCount > 0 && (
+                <span className="notif-dot" style={{ position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)', border: '1.5px solid var(--bg-primary)' }} />
+              )}
+            </div>
             <span>Alerts</span>
           </NavLink>
 

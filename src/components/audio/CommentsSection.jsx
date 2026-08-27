@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   collection, query, orderBy, addDoc, onSnapshot,
-  serverTimestamp, doc, deleteDoc, updateDoc
+  serverTimestamp, doc, deleteDoc, updateDoc, increment
 } from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
@@ -11,7 +11,7 @@ import ReportModal from '../ui/ReportModal'
 import ConfirmModal from '../ui/ConfirmModal'
 import { formatDistanceToNow } from 'date-fns'
 
-export default function CommentsSection({ audioId, ownerId }) {
+export default function CommentsSection({ audioId, ownerId, audioTitle }) {
   const { user, profile } = useAuth()
   const toast = useToast()
   const [comments, setComments] = useState([])
@@ -52,6 +52,22 @@ export default function CommentsSection({ audioId, ownerId }) {
         createdAt: serverTimestamp(),
         hidden: false
       })
+      // Increment commentCount on the post
+      updateDoc(doc(db, 'audioPosts', audioId), { commentCount: increment(1) }).catch(() => {})
+      // Notify post owner (not if commenting on own post)
+      if (ownerId && ownerId !== user.uid) {
+        addDoc(collection(db, 'notifications'), {
+          recipientUid: ownerId,
+          type: 'comment',
+          fromUid: user.uid,
+          fromName: profile?.displayName || user.displayName || 'Someone',
+          message: 'commented on your sound',
+          audioId,
+          audioTitle: audioTitle || '',
+          read: false,
+          createdAt: serverTimestamp()
+        }).catch(() => {})
+      }
       setText('')
       setLastPost(now)
     } catch {
@@ -70,6 +86,8 @@ export default function CommentsSection({ audioId, ownerId }) {
     setDeleting(true)
     try {
       await deleteDoc(doc(db, 'audioPosts', audioId, 'comments', confirmDelete.id))
+      // Decrement commentCount
+      updateDoc(doc(db, 'audioPosts', audioId), { commentCount: increment(-1) }).catch(() => {})
       toast.success('Comment deleted.')
       setConfirmDelete(null)
     } catch {

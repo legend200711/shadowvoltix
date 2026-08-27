@@ -220,7 +220,7 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
 
         {/* Actions row */}
         <div style={{ display: 'flex', alignItems: 'center', marginTop: '0.75rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
-          <LikeButton audioId={post.id} likeCount={post.likeCount || 0} />
+          <LikeButton audioId={post.id} likeCount={post.likeCount || 0} postOwnerId={post.uid} postTitle={post.title} />
 
           <button
             className="btn"

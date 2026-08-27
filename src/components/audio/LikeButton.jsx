@@ -1,11 +1,14 @@
 import { useState } from 'react'
-import { doc, updateDoc, increment, setDoc, deleteDoc, getDoc } from 'firebase/firestore'
+import {
+  doc, updateDoc, increment, setDoc, deleteDoc, getDoc,
+  addDoc, collection, serverTimestamp
+} from 'firebase/firestore'
 import { db } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { Heart } from 'lucide-react'
 
-export default function LikeButton({ audioId, likeCount = 0, size = 'sm' }) {
+export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOwnerId, postTitle }) {
   const { user } = useAuth()
   const toast = useToast()
   const [liked, setLiked] = useState(false)
@@ -34,11 +37,30 @@ export default function LikeButton({ audioId, likeCount = 0, size = 'sm' }) {
       if (snap.exists()) {
         await deleteDoc(likeRef)
         await updateDoc(postRef, { likeCount: increment(-1) })
+        // Decrement likesReceived on post owner
+        if (postOwnerId && postOwnerId !== user.uid) {
+          updateDoc(doc(db, 'users', postOwnerId), { likesReceived: increment(-1) }).catch(() => {})
+        }
         setLiked(false)
         setCount(c => Math.max(0, c - 1))
       } else {
         await setDoc(likeRef, { uid: user.uid, likedAt: new Date() })
         await updateDoc(postRef, { likeCount: increment(1) })
+        // Increment likesReceived on post owner and notify them
+        if (postOwnerId && postOwnerId !== user.uid) {
+          updateDoc(doc(db, 'users', postOwnerId), { likesReceived: increment(1) }).catch(() => {})
+          addDoc(collection(db, 'notifications'), {
+            recipientUid: postOwnerId,
+            type: 'like',
+            fromUid: user.uid,
+            fromName: user.displayName || 'Someone',
+            message: 'liked your sound',
+            audioId,
+            audioTitle: postTitle || '',
+            read: false,
+            createdAt: serverTimestamp()
+          }).catch(() => {})
+        }
         setLiked(true)
         setCount(c => c + 1)
       }

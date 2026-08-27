@@ -326,7 +326,7 @@ export default function PlayerPage() {
 
         {/* Actions */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border)' }}>
-          <LikeButton audioId={id} likeCount={post.likeCount || 0} size="lg" />
+          <LikeButton audioId={id} likeCount={post.likeCount || 0} size="lg" postOwnerId={post.uid} postTitle={post.title} />
           <button
             className="btn"
             style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', gap: '0.4rem' }}
@@ -373,7 +373,7 @@ export default function PlayerPage() {
         {/* Comments */}
         <div className="neon-divider" />
         <div style={{ paddingTop: '1rem', paddingBottom: '2rem' }}>
-          <CommentsSection audioId={id} ownerId={post.uid} />
+          <CommentsSection audioId={id} ownerId={post.uid} audioTitle={post.title} />
         </div>
       </div>
 
