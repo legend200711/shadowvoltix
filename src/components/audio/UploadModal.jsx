@@ -6,7 +6,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { X, Upload, Music, Image as ImageIcon } from 'lucide-react'
 import { v4 as uuidv4 } from 'uuid'
 
-const CATEGORIES = ['Music', 'Beats', 'Voice', 'Funny', 'Sound Effects', 'Comedy', 'Remix', 'Instrumental', 'Podcast', 'Other']
+const CATEGORIES = ['Music', 'Beats', 'Remix', 'DJ Mixes', 'Instrumental', 'Funny', 'Comedy', 'Voice', 'Sound Effects', 'Podcast', 'Other']
 const MAX_DURATION_SECONDS = 8 * 60   // 8 minutes
 const MAX_AUDIO_SIZE = 50 * 1024 * 1024  // 50 MB
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024   // 5 MB
@@ -212,7 +212,7 @@ export default function UploadModal({ onClose }) {
         {/* Header */}
         <div className="modal-header">
           <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '0.95rem', letterSpacing: '0.1em', color: 'var(--neon-blue)' }}>
-            {stage === 'done' ? '🎧 Published!' : stage === 'uploading' ? uploadStatus : stage === 'info' ? 'Sound Details' : '+ Upload Sound'}
+            {stage === 'done' ? '🎧 Published!' : stage === 'uploading' ? uploadStatus : stage === 'info' ? 'Audio Details' : '+ Upload Audio'}
           </h3>
           {stage !== 'uploading' && stage !== 'done' && (
             <button className="btn btn-icon btn-ghost" onClick={onClose}><X size={18} /></button>

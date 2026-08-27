@@ -8,15 +8,19 @@ import AudioCard from '../components/audio/AudioCard'
 import TopBar from '../components/layout/TopBar'
 
 const CATEGORIES = [
-  { id: 'all',       label: 'All',     icon: '🔊' },
-  { id: 'Trending',  label: 'Trending', icon: '🔥' },
-  { id: 'Music',     label: 'Music',   icon: '🎵' },
-  { id: 'Beats',     label: 'Beats',   icon: '🎧' },
-  { id: 'Funny',     label: 'Funny',   icon: '😂' },
-  { id: 'Voice',     label: 'Voice',   icon: '🎤' },
-  { id: 'Sound Effects', label: 'SFX', icon: '🔊' },
-  { id: 'Comedy',    label: 'Comedy',  icon: '🎭' },
-  { id: 'Other',     label: 'Other',   icon: '✨' },
+  { id: 'all',            label: 'All',          icon: '🔊' },
+  { id: 'Trending',       label: 'Trending',      icon: '🔥' },
+  { id: 'Music',          label: 'Music',         icon: '🎵' },
+  { id: 'Beats',          label: 'Beats',         icon: '🥁' },
+  { id: 'Remix',          label: 'Remixes',       icon: '🔁' },
+  { id: 'DJ Mixes',       label: 'DJ Mixes',      icon: '🎧' },
+  { id: 'Instrumental',   label: 'Instrumentals', icon: '🎸' },
+  { id: 'Funny',          label: 'Funny',         icon: '😂' },
+  { id: 'Comedy',         label: 'Comedy',        icon: '🎭' },
+  { id: 'Voice',          label: 'Voice',         icon: '🎤' },
+  { id: 'Sound Effects',  label: 'SFX',           icon: '💥' },
+  { id: 'Podcast',        label: 'Podcasts',      icon: '📻' },
+  { id: 'Other',          label: 'Other',         icon: '✨' },
 ]
 
 const PAGE_SIZE = 10
@@ -181,12 +185,9 @@ export default function HomePage() {
       {/* Hero */}
       <div className="hero-header">
         <div className="hero-header__brand">
-          <span className="glow-text">ShadowVoltix Audio</span>
-          <br />
-          <span style={{ color: 'var(--text-primary)' }}>Social</span>{' '}
-          <span style={{ color: 'var(--neon-blue)' }}>DJ System</span>
+          <span className="glow-text">ShadowVoltix</span>
         </div>
-        <div className="hero-header__tagline">Music. Sounds. Chaos. Creativity.</div>
+        <div className="hero-header__tagline">Music. Beats. Remixes. Comedy. Podcasts. Anything audio.</div>
       </div>
 
       {/* Category chips */}

@@ -128,7 +128,7 @@ export default function AuthModal({ onClose }) {
                 <label className="form-label">Display Name</label>
                 <input
                   type="text"
-                  placeholder="Your DJ name"
+                  placeholder="Your display name"
                   value={displayName}
                   onChange={e => setDisplayName(e.target.value)}
                   maxLength={40}

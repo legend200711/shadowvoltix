@@ -32,9 +32,9 @@ export default function TopBar({ title }) {
         {/* Brand */}
         <Link to="/" style={{ textDecoration: 'none' }}>
           <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.75rem', fontWeight: 900, letterSpacing: '0.12em', textTransform: 'uppercase', lineHeight: 1.1 }}>
-            <span className="glow-text">ShadowVoltix Audio</span>
+            <span className="glow-text">ShadowVoltix</span>
             <span style={{ color: 'var(--text-secondary)', fontWeight: 400, display: 'block', fontSize: '0.55rem', letterSpacing: '0.2em' }}>
-              DJ SYSTEM
+              AUDIO PLATFORM
             </span>
           </div>
         </Link>

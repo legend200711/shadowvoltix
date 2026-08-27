@@ -13,7 +13,7 @@ const SECTIONS = [
   { id: 'New',      label: '🆕 New Sounds', orderField: 'createdAt' },
 ]
 
-const CATEGORIES = ['Music', 'Beats', 'Funny', 'Voice', 'Sound Effects', 'Comedy', 'Remix', 'Other']
+const CATEGORIES = ['Music', 'Beats', 'Remix', 'DJ Mixes', 'Instrumental', 'Funny', 'Comedy', 'Voice', 'Sound Effects', 'Podcast', 'Other']
 
 export default function DiscoverPage() {
   const [searchQuery, setSearchQuery] = useState('')
@@ -168,7 +168,7 @@ export default function DiscoverPage() {
             {CATEGORIES.map(cat => {
               const items = catResults[cat] || []
               if (!items.length) return null
-              const icons = { Music: '🎵', Beats: '🎧', Funny: '😂', Voice: '🎤', 'Sound Effects': '🔊', Comedy: '🎭', Remix: '🔁', Other: '✨' }
+              const icons = { Music: '🎵', Beats: '🥁', Remix: '🔁', 'DJ Mixes': '🎧', Instrumental: '🎸', Funny: '😂', Comedy: '🎭', Voice: '🎤', 'Sound Effects': '💥', Podcast: '📻', Other: '✨' }
               return (
                 <section key={cat} style={{ marginBottom: '1.5rem' }}>
                   <div className="section-header">

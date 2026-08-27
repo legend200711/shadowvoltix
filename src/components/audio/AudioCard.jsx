@@ -69,7 +69,7 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
     setDeleting(true)
     await deleteAudioPost(post, {
       onSuccess: () => {
-        toast.success('Song deleted successfully.')
+        toast.success('Audio deleted successfully.')
         setShowDeleteConfirm(false)
         // If this track is playing, stop it
         if (isCurrentTrack) loadTrack(null)
@@ -186,7 +186,7 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
                       style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem 0.75rem', borderRadius: 6, fontSize: '0.83rem', color: 'var(--danger)', justifyContent: 'flex-start' }}
                       onClick={e => { e.stopPropagation(); setShowMenu(false); setShowDeleteConfirm(true) }}
                     >
-                      <Trash2 size={14} /> Delete Song
+                      <Trash2 size={14} /> Delete Audio
                     </button>
                   </div>
                 </>
@@ -262,8 +262,8 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
       )}
       {showDeleteConfirm && (
         <ConfirmModal
-          title="Delete this song?"
-          message="This will permanently remove the audio from the DJ System. This cannot be undone."
+          title="Delete this audio?"
+          message="This will permanently remove the audio from ShadowVoltix. This cannot be undone."
           confirmLabel="Delete"
           loading={deleting}
           onConfirm={handleDeleteConfirmed}
