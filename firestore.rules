@@ -15,8 +15,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    // isAdmin: Firebase custom claim OR exact owner email in token
     function isAdmin() {
-      return isSignedIn() && request.auth.token.owner == true;
+      return isSignedIn() && (
+        request.auth.token.owner == true ||
+        request.auth.token.email == 'christijerina46@gmail.com'
+      );
     }
 
     function isNotDisabled() {
@@ -126,17 +130,23 @@ service cloud.firestore {
     // =============================================
 
     match /reports/{reportId} {
-      // Admins can read all; reporters can read their own
+      // Admins can read all; reporters can read only their own
       allow read: if isAdmin() || (isSignedIn() && resource.data.reportedBy == request.auth.uid);
 
       allow create: if isSignedIn()
         && isNotDisabled()
         && request.resource.data.reportedBy == request.auth.uid
-        && request.resource.data.keys().hasAll(['reason', 'type'])
-        && request.resource.data.status == 'pending';
+        && request.resource.data.keys().hasAll(['reason', 'type', 'status', 'reportedAt', 'reportedBy'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        // Reporters cannot set admin-only fields on create
+        && (!request.resource.data.keys().hasAny(['resolvedBy', 'resolvedAt'])
+            || (request.resource.data.resolvedBy == null && request.resource.data.resolvedAt == null));
 
-      // Only admin can update/resolve reports
-      allow update, delete: if isAdmin();
+      // Only admin can update or delete reports
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     // =============================================
@@ -164,9 +174,10 @@ service cloud.firestore {
     // =============================================
 
     match /moderationLogs/{logId} {
-      allow read: if isAdmin();
+      allow read:   if isAdmin();
       allow create: if isAdmin();
-      allow update, delete: if false; // Logs are immutable
+      // Logs are immutable — no updates or deletes ever
+      allow update, delete: if false;
     }
 
     // =============================================

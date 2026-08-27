@@ -209,7 +209,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
                   <button
                     className="btn"
                     style={{ fontSize: '0.7rem', color: 'var(--text-muted)', padding: '0.2rem 0.4rem', gap: '0.2rem' }}
-                    onClick={() => setReportTarget({ type: 'comment', id: comment.id, audioId })}
+                    onClick={() => setReportTarget({ type: 'comment', id: comment.id, contentId: comment.id, audioId, reportedUid: comment.uid })}
                   >
                     <Flag size={11} /> Report
                   </button>

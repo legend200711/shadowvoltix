@@ -9,9 +9,10 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import AudioCard from '../components/audio/AudioCard'
 import TopBar from '../components/layout/TopBar'
-import { Camera, Edit2, LogOut, Trash2, ChevronLeft } from 'lucide-react'
+import { Edit2, LogOut, ChevronLeft, Flag } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 import EditProfileModal from '../components/profile/EditProfileModal'
+import ReportModal from '../components/ui/ReportModal'
 
 export default function ProfilePage() {
   const { uid } = useParams()
@@ -24,6 +25,7 @@ export default function ProfilePage() {
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [showEdit, setShowEdit] = useState(false)
+  const [showReport, setShowReport] = useState(false)
 
   const isOwn = user?.uid === uid
 
@@ -179,20 +181,30 @@ export default function ProfilePage() {
           </div>
 
           {/* Actions */}
-          {isOwn && (
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-              <button className="btn btn-ghost" style={{ fontSize: '0.85rem' }} onClick={() => setShowEdit(true)}>
-                <Edit2 size={15} /> Edit Profile
-              </button>
+          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            {isOwn ? (
+              <>
+                <button className="btn btn-ghost" style={{ fontSize: '0.85rem' }} onClick={() => setShowEdit(true)}>
+                  <Edit2 size={15} /> Edit Profile
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  style={{ fontSize: '0.85rem', color: 'var(--danger)', borderColor: 'var(--danger-dim)' }}
+                  onClick={async () => { await signOut(); navigate('/') }}
+                >
+                  <LogOut size={15} /> Sign Out
+                </button>
+              </>
+            ) : user ? (
               <button
                 className="btn btn-ghost"
-                style={{ fontSize: '0.85rem', color: 'var(--danger)', borderColor: 'var(--danger-dim)' }}
-                onClick={async () => { await signOut(); navigate('/') }}
+                style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}
+                onClick={() => setShowReport(true)}
               >
-                <LogOut size={15} /> Sign Out
+                <Flag size={13} /> Report User
               </button>
-            </div>
-          )}
+            ) : null}
+          </div>
         </div>
 
         <div className="neon-divider" />
@@ -217,6 +229,12 @@ export default function ProfilePage() {
         <EditProfileModal
           profile={isOwn ? myProfile : profile}
           onClose={() => { setShowEdit(false); refreshProfile() }}
+        />
+      )}
+      {showReport && (
+        <ReportModal
+          target={{ type: 'user', id: uid, contentId: uid, reportedUid: uid }}
+          onClose={() => setShowReport(false)}
         />
       )}
     </div>

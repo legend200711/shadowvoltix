@@ -11,7 +11,7 @@ import { auth, db } from '../firebase/config'
 const AuthContext = createContext(null)
 
 // The one email address that always gets owner/admin access
-const OWNER_EMAIL = 'christijrina46@gmail.com'
+const OWNER_EMAIL = 'christijerina46@gmail.com'
 
 // Distinguish a real Firestore permission error from "document doesn't exist"
 function isPermissionError(err) {

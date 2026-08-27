@@ -256,7 +256,7 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
       {/* Modals */}
       {showReport && (
         <ReportModal
-          target={{ type: 'audio', id: post.id }}
+          target={{ type: 'audio', id: post.id, contentId: post.id, reportedUid: post.uid }}
           onClose={() => setShowReport(false)}
         />
       )}
