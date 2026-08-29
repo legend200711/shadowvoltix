@@ -17,7 +17,7 @@ function buildVersion() {
 const SHADOWVOLTIX_VERSION = process.env.SHADOWVOLTIX_VERSION || buildVersion()
 
 export default defineConfig({
-  base: '/',
+  base: process.env.VITE_BASE_PATH || '/',
   define: {
     // Injected at compile time — clients read this to know their deployed version.
     // Referenced in the app as __SHADOWVOLTIX_VERSION__ (replaced at build time).
