@@ -30,9 +30,9 @@ cleanupOutdatedCaches()
 clientsClaim()
 
 // ── Cache name for this SW version ────────────────────────────────────────────
-// Every new SW gets a fresh cache name keyed to its precache revision.
-// Old cache names (different prefix) are deleted during activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v5'
+// Bumped to v6 after the /music/ base-path migration — forces all v5 and earlier
+// caches (which used '/' scope) to be deleted on first activate.
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v6'
 const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 

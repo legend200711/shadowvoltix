@@ -66,6 +66,21 @@
     <div id="root"></div>
 
     <script>
+      // ── Kill any old service worker registered at the wrong scope ─────────────
+      // Previous deploys registered a SW at scope '/' — after the /music/ base-path
+      // migration those registrations intercept requests and serve stale 404s.
+      // Unregister every SW whose scope does NOT start with '/music/' before the
+      // app boots so they can never serve a white screen again.
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          regs.forEach(function(reg) {
+            if (!reg.scope.includes('/music/')) {
+              reg.unregister();
+            }
+          });
+        });
+      }
+
       // Remove splash after app mounts
       window.addEventListener('load', function() {
         setTimeout(function() {
