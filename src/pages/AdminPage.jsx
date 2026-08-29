@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import {
   collection, query, onSnapshot, orderBy, limit, where,
-  doc, updateDoc, deleteDoc, getDocs, serverTimestamp, addDoc, getDoc
+  doc, updateDoc, deleteDoc, getDocs, serverTimestamp, addDoc,
+  setDoc, Timestamp
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../contexts/AuthContext'
@@ -11,9 +12,10 @@ import {
   Shield, Music, Trash2, EyeOff, Eye, Ban,
   Search, Flag, Users, BarChart2, FileText,
   CheckCircle, XCircle, AlertTriangle, Clock,
-  ChevronDown, ChevronUp, MessageSquare
+  ChevronDown, ChevronUp, MessageSquare, Settings,
+  RefreshCw, Globe, Zap
 } from 'lucide-react'
-import { formatDistanceToNow, format } from 'date-fns'
+import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import TopBar from '../components/layout/TopBar'
 
@@ -36,7 +38,15 @@ const TABS = [
   { id: 'audio',     label: 'Audio',       icon: Music },
   { id: 'users',     label: 'Users',       icon: Users },
   { id: 'logs',      label: 'Mod Log',     icon: FileText },
+  { id: 'update',    label: 'App Update',  icon: Globe },
+  { id: 'settings',  label: 'Settings',    icon: Settings },
 ]
+
+// Build-time version available in admin panel
+const CURRENT_BUILD_VERSION =
+  typeof __SHADOWVOLTIX_VERSION__ !== 'undefined'
+    ? __SHADOWVOLTIX_VERSION__
+    : 'dev'
 
 const STATUS_COLORS = {
   pending:          '#ffaa00',
@@ -64,7 +74,7 @@ export default function AdminPage() {
   const navigate = useNavigate()
 
   const [activeTab, setActiveTab] = useState('dashboard')
-  const [stats, setStats]         = useState({ users: 0, audio: 0, pendingReports: 0, hiddenAudio: 0, resolvedReports: 0, totalReports: 0 })
+  const [stats, setStats]         = useState({ users: 0, newUsers7d: 0, audio: 0, recentAudio7d: 0, pendingReports: 0, hiddenAudio: 0, resolvedReports: 0, totalReports: 0, moderationActions: 0 })
   const [audioPosts, setAudioPosts] = useState([])
   const [reports, setReports]       = useState([])
   const [users, setUsers]           = useState([])
@@ -75,6 +85,10 @@ export default function AdminPage() {
   const [expandedReport, setExpandedReport] = useState(null)
   const [confirmDeletePost, setConfirmDeletePost] = useState(null)
   const [deletingPost, setDeletingPost] = useState(false)
+
+  // ── Global App Update state ────────────────────────────────────────────
+  const [versionDoc, setVersionDoc]       = useState(null)
+  const [forceUpdating, setForceUpdating] = useState(false)
 
   // Double-check: redirect anyone who isn't the owner
   useEffect(() => {
@@ -90,20 +104,27 @@ export default function AdminPage() {
     // Aggregate stats
     async function loadStats() {
       try {
-        const [uSnap, aSnap, rAllSnap, rPendSnap] = await Promise.all([
+        const sevenDaysAgo = Timestamp.fromDate(subDays(new Date(), 7))
+        const [uSnap, aSnap, rAllSnap, rPendSnap, uNewSnap, aRecentSnap, logsSnap] = await Promise.all([
           getDocs(query(collection(db, 'users'), limit(1000))),
           getDocs(query(collection(db, 'audioPosts'), limit(1000))),
           getDocs(query(collection(db, 'reports'), limit(1000))),
           getDocs(query(collection(db, 'reports'), where('status', '==', 'pending'))),
+          getDocs(query(collection(db, 'users'), where('joinedAt', '>=', sevenDaysAgo))),
+          getDocs(query(collection(db, 'audioPosts'), where('createdAt', '>=', sevenDaysAgo))),
+          getDocs(query(collection(db, 'moderationLogs'), limit(1000))),
         ])
         const hiddenCount = aSnap.docs.filter(d => d.data().hidden).length
         setStats({
-          users:          uSnap.size,
-          audio:          aSnap.size,
-          totalReports:   rAllSnap.size,
-          pendingReports: rPendSnap.size,
-          hiddenAudio:    hiddenCount,
-          resolvedReports: rAllSnap.docs.filter(d => !['pending','under_review'].includes(d.data().status)).length,
+          users:            uSnap.size,
+          newUsers7d:       uNewSnap.size,
+          audio:            aSnap.size,
+          recentAudio7d:    aRecentSnap.size,
+          totalReports:     rAllSnap.size,
+          pendingReports:   rPendSnap.size,
+          hiddenAudio:      hiddenCount,
+          resolvedReports:  rAllSnap.docs.filter(d => !['pending','under_review'].includes(d.data().status)).length,
+          moderationActions: logsSnap.size,
         })
       } catch {}
     }
@@ -125,8 +146,14 @@ export default function AdminPage() {
       query(collection(db, 'moderationLogs'), orderBy('timestamp', 'desc'), limit(100)),
       snap => setLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })))
     )
+    // Live subscription to the version control document
+    const versionUnsub = onSnapshot(
+      doc(db, 'appConfig', 'versionControl'),
+      snap => setVersionDoc(snap.exists() ? { id: snap.id, ...snap.data() } : null),
+      () => {}
+    )
 
-    return () => { audioUnsub(); repUnsub(); userUnsub(); logUnsub() }
+    return () => { audioUnsub(); repUnsub(); userUnsub(); logUnsub(); versionUnsub() }
   }, [isOwner, user])
 
   // ── Moderation helpers ──────────────────────────────────────────────
@@ -190,6 +217,34 @@ export default function AdminPage() {
       await logAction(disabled ? 'disable_user' : 'enable_user', uid)
       toast.success(disabled ? 'User disabled.' : 'User enabled.')
     } catch { toast.error('Failed to update user.') }
+  }
+
+  // ── Global App Update helpers ──────────────────────────────────────────
+
+  /**
+   * Publish a new requiredVersion to Firestore. All connected clients will
+   * detect the mismatch within seconds and reload to the latest build.
+   * Only the owner may call this (enforced both client-side and by Firestore rules).
+   */
+  async function forceGlobalUpdate() {
+    if (!isOwner || user?.email !== OWNER_EMAIL) return
+    setForceUpdating(true)
+    try {
+      const newRequired = CURRENT_BUILD_VERSION
+      await setDoc(doc(db, 'appConfig', 'versionControl'), {
+        requiredVersion: newRequired,
+        deployedAt:      serverTimestamp(),
+        deployedBy:      user.uid,
+        forceUpdate:     true,
+      }, { merge: true })
+      await logAction('force_global_update', 'appConfig/versionControl', `Set requiredVersion to ${newRequired}`)
+      toast.success('Global update signal sent — clients will reload shortly.')
+    } catch (err) {
+      console.error('[Admin] forceGlobalUpdate error:', err)
+      toast.error('Failed to publish update signal.')
+    } finally {
+      setForceUpdating(false)
+    }
   }
 
   // ── Guards ──────────────────────────────────────────────────────────
@@ -295,12 +350,15 @@ export default function AdminPage() {
             {/* Stat grid */}
             <div className="stat-grid" style={{ marginBottom: '1.5rem' }}>
               {[
-                { value: stats.users,          label: 'Total Users',       icon: '👥' },
-                { value: stats.audio,          label: 'Audio Posts',       icon: '🎧' },
-                { value: stats.pendingReports, label: 'Pending Reports',   icon: '🚩', danger: stats.pendingReports > 0 },
-                { value: stats.hiddenAudio,    label: 'Hidden Posts',      icon: '🙈' },
-                { value: stats.totalReports,   label: 'Total Reports',     icon: '📋' },
-                { value: stats.resolvedReports,label: 'Resolved Reports',  icon: '✅' },
+                { value: stats.users,             label: 'Total Users',         icon: '👥' },
+                { value: stats.newUsers7d,        label: 'New Users (7d)',       icon: '🆕' },
+                { value: stats.audio,             label: 'Total Audio',          icon: '🎧' },
+                { value: stats.recentAudio7d,     label: 'Recent Audio (7d)',    icon: '🎵' },
+                { value: stats.pendingReports,    label: 'Pending Reports',      icon: '🚩', danger: stats.pendingReports > 0 },
+                { value: stats.totalReports,      label: 'Total Reports',        icon: '📋' },
+                { value: stats.resolvedReports,   label: 'Resolved',             icon: '✅' },
+                { value: stats.hiddenAudio,       label: 'Hidden Posts',         icon: '🙈' },
+                { value: stats.moderationActions, label: 'Mod Actions',          icon: '🛡️' },
               ].map(s => (
                 <div key={s.label} className="stat-card" style={s.danger ? { borderColor: 'rgba(255,51,102,0.4)' } : {}}>
                   <div style={{ fontSize: '1.4rem', marginBottom: '0.2rem' }}>{s.icon}</div>
@@ -533,6 +591,159 @@ export default function AdminPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* ══════════ GLOBAL APP UPDATE TAB ══════════ */}
+        {activeTab === 'update' && (
+          <div>
+            <SectionHeader title="🌎 Global App Update" />
+
+            {/* Current version info */}
+            <div className="card" style={{ padding: '1rem', marginBottom: '0.75rem', border: '1px solid rgba(0,170,255,0.25)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.55rem 1rem', fontSize: '0.8rem' }}>
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Current Build (this tab)
+                </span>
+                <code style={{ color: 'var(--neon-blue)', wordBreak: 'break-all', fontSize: '0.75rem' }}>
+                  {CURRENT_BUILD_VERSION}
+                </code>
+
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Required Version (live)
+                </span>
+                <code style={{ color: versionDoc?.requiredVersion === CURRENT_BUILD_VERSION ? 'var(--success)' : 'var(--warning)', wordBreak: 'break-all', fontSize: '0.75rem' }}>
+                  {versionDoc?.requiredVersion || <span style={{ color: 'var(--text-muted)' }}>not set</span>}
+                </code>
+
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Update Status
+                </span>
+                <span>
+                  {!versionDoc?.requiredVersion ? (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>—</span>
+                  ) : versionDoc.requiredVersion === CURRENT_BUILD_VERSION ? (
+                    <span style={{ color: 'var(--success)', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <CheckCircle size={13} /> Up to date
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--warning)', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <AlertTriangle size={13} /> This build is ahead of the deployed signal
+                    </span>
+                  )}
+                </span>
+
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Last Deployed
+                </span>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  {versionDoc?.deployedAt?.toDate
+                    ? format(versionDoc.deployedAt.toDate(), 'MMM d, yyyy HH:mm:ss')
+                    : <span style={{ color: 'var(--text-muted)' }}>never</span>}
+                </span>
+              </div>
+            </div>
+
+            {/* Force update control */}
+            <SectionHeader title="⚡ Force Global Update" />
+            <div className="card" style={{ padding: '1rem', marginBottom: '0.75rem', border: '1px solid rgba(255,170,0,0.2)' }}>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '1rem', lineHeight: 1.7 }}>
+                Publishing a force-update sets <code style={{ fontSize: '0.75rem' }}>requiredVersion</code> to{' '}
+                <code style={{ fontSize: '0.75rem', color: 'var(--neon-blue)' }}>{CURRENT_BUILD_VERSION}</code>{' '}
+                in Firestore. Every connected ShadowVoltix client will detect the change within seconds,
+                trigger a service worker update, clear stale caches, and reload to the newest code.
+              </p>
+              <ul style={{ fontSize: '0.78rem', color: 'var(--text-muted)', paddingLeft: '1.2rem', lineHeight: 2, marginBottom: '1rem' }}>
+                <li>Clients on the same version will NOT reload.</li>
+                <li>Offline clients will update when connectivity returns.</li>
+                <li>No infinite reload loops — each version is only applied once per session.</li>
+              </ul>
+              <button
+                className="btn btn-primary"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.5rem',
+                  background: 'linear-gradient(135deg, rgba(255,170,0,0.2), rgba(255,170,0,0.1))',
+                  border: '1px solid rgba(255,170,0,0.5)',
+                  color: '#ffaa00', fontFamily: 'var(--font-ui)',
+                  letterSpacing: '0.08em', fontWeight: 700,
+                  opacity: forceUpdating ? 0.6 : 1,
+                  cursor: forceUpdating ? 'not-allowed' : 'pointer',
+                }}
+                disabled={forceUpdating}
+                onClick={forceGlobalUpdate}
+              >
+                {forceUpdating
+                  ? <><RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> Publishing…</>
+                  : <><Zap size={14} /> FORCE GLOBAL UPDATE</>}
+              </button>
+            </div>
+
+            {/* How it works */}
+            <SectionHeader title="How It Works" />
+            <div className="card" style={{ padding: '1rem' }}>
+              <ol style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.4rem', lineHeight: 2.2 }}>
+                <li>Deploy a new build → each build gets a unique version stamp (git hash + timestamp).</li>
+                <li>Click <strong>FORCE GLOBAL UPDATE</strong> → publishes the new version to Firestore.</li>
+                <li>Every open ShadowVoltix tab receives the Firestore change in real-time.</li>
+                <li>The client tells the waiting service worker to activate (SKIP_WAITING).</li>
+                <li>The new SW activates, deletes all stale caches, broadcasts SW_UPDATED.</li>
+                <li>The tab reloads — loads fresh hashed JS/CSS/HTML from the new precache.</li>
+                <li>PWA installs on Android/iPhone/desktop follow the same path.</li>
+              </ol>
+            </div>
+          </div>
+        )}
+
+        {/* ══════════ SETTINGS TAB ══════════ */}
+        {activeTab === 'settings' && (
+          <div>
+            <SectionHeader title="Admin Settings" />
+
+            {/* Owner info card */}
+            <div className="card" style={{ padding: '1rem', marginBottom: '0.75rem', border: '1px solid rgba(124,58,237,0.3)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                <Shield size={18} style={{ color: '#a78bfa', flexShrink: 0 }} />
+                <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, letterSpacing: '0.06em', fontSize: '0.85rem' }}>
+                  OWNER ACCOUNT
+                </div>
+              </div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-ui)' }}>Email</span>
+                <br />
+                <code style={{ fontSize: '0.8rem', color: '#a78bfa' }}>{user.email}</code>
+              </div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-ui)' }}>UID</span>
+                <br />
+                <code style={{ fontSize: '0.65rem', color: 'var(--text-muted)', wordBreak: 'break-all' }}>{user.uid}</code>
+              </div>
+            </div>
+
+            {/* Platform info */}
+            <SectionHeader title="Platform Info" />
+            <div className="card" style={{ padding: '1rem', marginBottom: '0.75rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '0.5rem 1rem', fontSize: '0.8rem' }}>
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Users</span>
+                <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-brand)', fontWeight: 700 }}>{stats.users}</span>
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Audio</span>
+                <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-brand)', fontWeight: 700 }}>{stats.audio}</span>
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Total Reports</span>
+                <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-brand)', fontWeight: 700 }}>{stats.totalReports}</span>
+                <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Mod Actions</span>
+                <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-brand)', fontWeight: 700 }}>{stats.moderationActions}</span>
+              </div>
+            </div>
+
+            {/* Security notes */}
+            <SectionHeader title="Security" />
+            <div className="card" style={{ padding: '1rem', marginBottom: '0.75rem' }}>
+              <ul style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', paddingLeft: '1.2rem', lineHeight: 2 }}>
+                <li>Admin route protected client-side — non-owners are redirected to home.</li>
+                <li>Firestore rules enforce <code style={{ fontSize: '0.75rem' }}>isAdmin()</code> on reports, moderationLogs, and all admin write operations.</li>
+                <li>Admin status verified via Firebase email claim + <code style={{ fontSize: '0.75rem' }}>isOwner</code> flag in Auth context.</li>
+                <li>Normal users receive a permission-denied error if they attempt to read admin data directly.</li>
+              </ul>
+            </div>
           </div>
         )}
       </div>

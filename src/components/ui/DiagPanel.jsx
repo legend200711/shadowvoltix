@@ -65,7 +65,7 @@ export default function DiagPanel() {
     console.log('EMAIL:', user.email)
     console.log('DISPLAY NAME:', user.displayName)
     console.log('PROFILE PATH:', `users/${user.uid}`)
-    console.log('FIREBASE PROJECT:', 'tsssssssssssssss-6f760')
+    console.log('FIREBASE PROJECT:', auth.app.options.projectId)
     console.groupEnd()
   }, [user?.uid])
 

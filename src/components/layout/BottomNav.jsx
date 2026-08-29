@@ -76,9 +76,9 @@ export default function BottomNav() {
           </NavLink>
 
           {isOwner && (
-            <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
-              <Shield size={20} style={{ color: '#a78bfa' }} />
-              <span style={{ color: '#a78bfa' }}>Admin</span>
+            <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item bottom-nav__item--owner ${isActive ? 'active' : ''}`}>
+              <Shield size={20} style={{ color: '#a78bfa', filter: 'drop-shadow(0 0 4px #a78bfa88)' }} />
+              <span style={{ color: '#a78bfa', fontWeight: 700 }}>Owner</span>
             </NavLink>
           )}
         </div>

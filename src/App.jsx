@@ -12,12 +12,55 @@ import BottomNav from './components/layout/BottomNav'
 import MiniPlayer from './components/audio/MiniPlayer'
 import AudioEngine from './components/audio/AudioEngine'
 import DiagPanel from './components/ui/DiagPanel'
+import { useAppVersion } from './hooks/useAppVersion'
+import { Shield } from 'lucide-react'
 import './styles/global.css'
+
+const OWNER_EMAIL = 'christijerina46@gmail.com'
+
+// Protected route: renders AdminPage only for the owner account.
+// Any other authenticated or unauthenticated user sees an access-denied screen.
+function AdminRoute() {
+  const { user, isOwner, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+        <div className="spinner" />
+      </div>
+    )
+  }
+
+  // Must be authenticated AND the exact owner email AND have isOwner flag
+  if (!user || !isOwner || user.email !== OWNER_EMAIL) {
+    return (
+      <div style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'center',
+        justifyContent: 'center', minHeight: '80vh', gap: '1rem',
+        padding: '2rem', textAlign: 'center',
+      }}>
+        <Shield size={40} style={{ color: '#ff3366', opacity: 0.7 }} />
+        <div style={{ fontFamily: 'var(--font-brand)', fontSize: '1rem', letterSpacing: '0.12em', color: '#ff3366' }}>
+          ACCESS DENIED
+        </div>
+        <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', maxWidth: 300 }}>
+          This area is restricted to the site owner only.
+          If you believe this is an error, please sign in with the correct account.
+        </p>
+        <Navigate to="/" replace />
+      </div>
+    )
+  }
+
+  return <AdminPage />
+}
 
 // Gate: don't render any page until Firebase Auth has resolved.
 // This prevents ProfilePage from showing "not found" while auth is still initialising.
 function AppShell() {
   const { loading } = useAuth()
+  // Global hard update — silently watches Firestore for a new requiredVersion
+  useAppVersion()
 
   if (loading) {
     return (
@@ -59,7 +102,7 @@ function AppShell() {
         <Route path="/profile/:uid"   element={<ProfilePage />} />
         <Route path="/profile"        element={<Navigate to="/" replace />} />
         <Route path="/notifications"  element={<NotificationsPage />} />
-        <Route path="/admin"          element={<AdminPage />} />
+        <Route path="/admin"          element={<AdminRoute />} />
         <Route path="*"               element={<Navigate to="/" replace />} />
       </Routes>
       <MiniPlayer />

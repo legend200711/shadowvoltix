@@ -7,17 +7,33 @@ import {
   indexedDBLocalPersistence,
 } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
-import { getStorage } from 'firebase/storage'
 
+// ShadowVoltix Firebase project — all values must come from .env
+// Project ID: shadowvoltix (created exclusively for ShadowVoltix)
 const firebaseConfig = {
-  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY             || "AIzaSyB2M8sgU__2s0oVa5y4-s1S294aP5CBdeQ",
-  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN         || "remix-studio-4bf8a.firebaseapp.com",
-  databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL        || "https://remix-studio-4bf8a-default-rtdb.firebaseio.com",
-  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID          || "remix-studio-4bf8a",
-  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET      || "remix-studio-4bf8a.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "220851113113",
-  appId:             import.meta.env.VITE_FIREBASE_APP_ID              || "1:220851113113:web:bb3cd4e44f478d3925fc08",
-  measurementId:     import.meta.env.VITE_FIREBASE_MEASUREMENT_ID      || "G-GM0JCC3BGW"
+  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId:             import.meta.env.VITE_FIREBASE_APP_ID,
+}
+
+// Runtime guard: log the active project in development so misconfiguration
+// is immediately visible in the browser console.
+if (import.meta.env.DEV) {
+  console.info(
+    '%c[ShadowVoltix] Firebase project: %s',
+    'color:#00aaff;font-weight:bold',
+    firebaseConfig.projectId || '(NOT SET — check .env)'
+  )
+  if (firebaseConfig.projectId !== 'shadowvoltix') {
+    console.error(
+      '[ShadowVoltix] ⚠️  WRONG FIREBASE PROJECT! Expected "shadowvoltix", got: "%s". ' +
+      'Check your .env file and restart the dev server.',
+      firebaseConfig.projectId
+    )
+  }
 }
 
 const app = initializeApp(firebaseConfig)
@@ -45,5 +61,4 @@ try {
 
 export { auth }
 export const db = getFirestore(app)
-export const storage = getStorage(app)
 export default app

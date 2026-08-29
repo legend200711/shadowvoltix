@@ -1,13 +1,37 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'child_process'
+
+// Build-time version: git-short-hash + unix timestamp → always unique per deploy
+function buildVersion() {
+  try {
+    const hash = execSync('git rev-parse --short HEAD', { stdio: ['pipe','pipe','pipe'] })
+      .toString().trim()
+    return `${hash}-${Date.now()}`
+  } catch {
+    return `build-${Date.now()}`
+  }
+}
+
+const SHADOWVOLTIX_VERSION = process.env.SHADOWVOLTIX_VERSION || buildVersion()
 
 export default defineConfig({
   base: '/',
+  define: {
+    // Injected at compile time — clients read this to know their deployed version.
+    // Referenced in the app as __SHADOWVOLTIX_VERSION__ (replaced at build time).
+    __SHADOWVOLTIX_VERSION__: JSON.stringify(SHADOWVOLTIX_VERSION),
+  },
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // injectManifest lets us write a custom SW (public/sw.js) while Workbox
+      // still injects the precache manifest.  Full skipWaiting / message control.
+      strategies: 'injectManifest',
+      srcDir: 'public',
+      filename: 'sw.js',
+      registerType: 'prompt',
       base: '/',
       includeAssets: ['icons/*.png', 'icons/*.svg', '*.svg'],
       manifest: {
@@ -17,10 +41,6 @@ export default defineConfig({
         description: 'Upload sounds. Drop beats. Find something new.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
-        // display_override: browser checks these in order.
-        // 'window-controls-overlay' = best desktop PWA chrome
-        // 'standalone'              = no browser UI (Android/desktop install)
-        // 'minimal-ui'              = fallback with minimal controls
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
         display: 'standalone',
         orientation: 'any',
@@ -56,34 +76,8 @@ export default defineConfig({
           }
         ]
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        // Ensure the SW claims all clients immediately on update
-        clientsClaim: true,
-        skipWaiting: true,
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/firebasestorage\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'firebase-storage-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 }
-            }
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'StaleWhileRevalidate',
-            options: { cacheName: 'google-fonts-stylesheets' }
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'google-fonts-webfonts',
-              expiration: { maxEntries: 10, maxAgeSeconds: 365 * 24 * 60 * 60 }
-            }
-          }
-        ]
       }
     })
   ],

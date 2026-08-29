@@ -1048,6 +1048,57 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 /* ============================================================
+   OWNER ADMIN BUTTON (TopBar)
+   ============================================================ */
+.owner-admin-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(124,58,237,0.25) 0%, rgba(167,139,250,0.12) 100%);
+  border: 1px solid rgba(167,139,250,0.5);
+  color: #c4b5fd;
+  font-size: 0.72rem;
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  text-transform: uppercase;
+  box-shadow: 0 0 12px rgba(124,58,237,0.2), inset 0 0 8px rgba(167,139,250,0.05);
+  transition: var(--transition);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.owner-admin-btn:hover,
+.owner-admin-btn:focus-visible {
+  background: linear-gradient(135deg, rgba(124,58,237,0.4) 0%, rgba(167,139,250,0.2) 100%);
+  border-color: rgba(167,139,250,0.8);
+  color: #e9d5ff;
+  box-shadow: 0 0 20px rgba(124,58,237,0.4), inset 0 0 10px rgba(167,139,250,0.08);
+  transform: translateY(-1px);
+}
+
+/* Owner item in BottomNav */
+.bottom-nav__item--owner {
+  position: relative;
+}
+
+.bottom-nav__item--owner::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(124,58,237,0.12);
+  pointer-events: none;
+}
+
+/* ============================================================
    RESPONSIVE TWEAKS
    ============================================================ */
 @media (min-width: 480px) {

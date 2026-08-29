@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "deploy": "vite build && wrangler pages deploy dist --project-name shadow-nexus-dj --branch main --commit-dirty=true"
+    "deploy": "node scripts/deploy.js"
   },
   "dependencies": {
     "date-fns": "^4.4.0",

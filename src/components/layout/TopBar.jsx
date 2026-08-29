@@ -44,9 +44,10 @@ export default function TopBar({ title }) {
           {isOwner && (
             <Link
               to="/admin"
-              style={{ display: 'flex', alignItems: 'center', padding: '0.35rem 0.6rem', borderRadius: 6, background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.3)', color: '#a78bfa', fontSize: '0.7rem', gap: '0.3rem', fontFamily: 'var(--font-ui)', fontWeight: 600, letterSpacing: '0.05em' }}
+              className="owner-admin-btn"
             >
-              <Shield size={13} /> Admin
+              <Shield size={14} />
+              <span>🛡️ Owner Admin</span>
             </Link>
           )}
           {user ? (
