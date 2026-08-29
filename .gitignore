@@ -23,4 +23,5 @@ dist-ssr
 *.sln
 *.sw?
 
-.github/
+# NOTE: .github/ must NOT be ignored — it contains the deployment workflow.
+# (The original .github/ ignore line has been removed.)
