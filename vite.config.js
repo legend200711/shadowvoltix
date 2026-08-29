@@ -16,8 +16,12 @@ function buildVersion() {
 
 const SHADOWVOLTIX_VERSION = process.env.SHADOWVOLTIX_VERSION || buildVersion()
 
+// GitHub Pages deploys to https://legend200711.github.io/music/
+// VITE_BASE_PATH overrides for other hosts (Firebase Hosting uses '/')
+const BASE = process.env.VITE_BASE_PATH || '/music/'
+
 export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+  base: BASE,
   define: {
     // Injected at compile time — clients read this to know their deployed version.
     // Referenced in the app as __SHADOWVOLTIX_VERSION__ (replaced at build time).
@@ -41,7 +45,7 @@ export default defineConfig({
       // import registerSW from it.
       injectRegister: 'script-defer',
 
-      base: '/',
+      base: BASE,
 
       // Static assets that should be added to the precache manifest
       includeAssets: [
@@ -54,7 +58,7 @@ export default defineConfig({
 
       // ── Web App Manifest ────────────────────────────────────────────────────
       manifest: {
-        id: '/',
+        id: `${BASE}`,
         name: 'ShadowVoltix Audio',
         short_name: 'ShadowVoltix',
         description: 'Upload sounds. Drop beats. Find something new. Music, remixes, DJ mixes, comedy, podcasts, and more.',
@@ -65,9 +69,9 @@ export default defineConfig({
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
         display: 'standalone',
         orientation: 'any',
-        // utm_source tag lets analytics distinguish PWA traffic from browser traffic
-        start_url: '/?utm_source=pwa',
-        scope: '/',
+        // start_url and scope must be relative to the sub-path on GitHub Pages
+        start_url: `${BASE}?utm_source=pwa`,
+        scope: BASE,
         lang: 'en',
         dir: 'ltr',
         categories: ['music', 'entertainment', 'social'],
@@ -77,40 +81,40 @@ export default defineConfig({
             name: 'Discover',
             short_name: 'Discover',
             description: 'Browse all sounds',
-            url: '/#/discover?utm_source=pwa_shortcut',
-            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }]
+            url: `${BASE}#/discover?utm_source=pwa_shortcut`,
+            icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
           {
             name: 'Upload Sound',
             short_name: 'Upload',
             description: 'Upload a new sound',
-            url: '/?utm_source=pwa_shortcut&action=upload',
-            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }]
+            url: `${BASE}?utm_source=pwa_shortcut&action=upload`,
+            icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
         ],
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: `${BASE}icons/icon-192.png`,
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/icons/icon-512.png',
+            src: `${BASE}icons/icon-512.png`,
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
           {
             // Maskable icon — fills the adaptive icon shape on Android
-            src: '/icons/icon-512.png',
+            src: `${BASE}icons/icon-512.png`,
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'
           },
           {
             // SVG icon — scales perfectly on any resolution
-            src: '/icons/favicon.svg',
+            src: `${BASE}icons/favicon.svg`,
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any'
@@ -121,8 +125,6 @@ export default defineConfig({
       // ── injectManifest options ──────────────────────────────────────────────
       injectManifest: {
         // Precache all hashed build output files.
-        // Workbox deduplicates by URL, being explicit here avoids the
-        // "precaching without revision" warning for unversioned static assets.
         globPatterns: [
           '**/*.{js,css,html,woff2}',
           'icons/*.png',
@@ -130,7 +132,7 @@ export default defineConfig({
           'offline.html',
         ],
         // Strip the utm_source param so precache lookups work for both
-        // /?utm_source=pwa and plain / navigation requests.
+        // /music/?utm_source=pwa and plain /music/ navigation requests.
         dontCacheBustURLsMatching: /\.\w{8}\./,
       },
 

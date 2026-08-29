@@ -42,19 +42,15 @@ const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 const WORKBOX_PRECACHE_PREFIX = 'workbox-precache-v2'
 
 // ── Navigation fallback ───────────────────────────────────────────────────────
-// The app uses HashRouter so all real navigation is to /#/... — index.html is
-// always the right shell to serve.  For any top-level navigation that misses
-// the precache (shouldn't happen, but belt-and-suspenders), fall back to
-// the precached index.html.
-//
-// If the network is fully down and index.html isn't in the cache yet (first
-// install not complete) we serve offline.html instead.
+// The app uses HashRouter so all real navigation is to /music/#/... — index.html
+// is always the right shell to serve.
+// SW scope is /music/ so it only controls requests under that path.
 registerRoute(
   new NavigationRoute(
-    createHandlerBoundToURL('/index.html'),
+    createHandlerBoundToURL('/music/index.html'),
     {
-      // Don't intercept requests for the SW, manifest, or API calls
-      denylist: [/^\/sw\.js$/, /^\/manifest\.webmanifest$/],
+      // Don't intercept the SW script or manifest itself
+      denylist: [/\/sw\.js$/, /\/manifest\.webmanifest$/],
     }
   )
 )
@@ -143,8 +139,8 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     fetch(event.request).catch(async () => {
-      const cache = await caches.open(WORKBOX_PRECACHE_PREFIX + '-' + self.registration.scope)
-      const offlinePage = await caches.match('/offline.html')
+      // Try the precached offline page first (path includes the base)
+      const offlinePage = await caches.match('/music/offline.html')
       return offlinePage || new Response(
         '<h1>Offline</h1><p>No connection.</p>',
         { headers: { 'Content-Type': 'text/html' } }
