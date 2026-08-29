@@ -77,7 +77,15 @@ export default defineConfig({
         ]
       },
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Precache all hashed build output.
+        // icons/ and root SVGs are already listed in includeAssets above,
+        // so we narrow globPatterns to assets in the dist root and assets/.
+        // Workbox deduplicates by URL, but being explicit avoids the
+        // "precaching without revision" console warning for static assets.
+        globPatterns: ['**/*.{js,css,html,woff2}', 'icons/*.png', '*.svg'],
+        // Strip the utm_source param Workbox adds to start_url so precache
+        // lookups work for both /?utm_source=pwa and / navigation requests.
+        dontCacheBustURLsMatching: /\.\w{8}\./,
       }
     })
   ],

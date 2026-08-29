@@ -30,9 +30,14 @@ clientsClaim()
 // ── Cache name for this SW version ────────────────────────────────────────────
 // Every new SW gets a fresh cache name keyed to its precache revision.
 // Old cache names (different prefix) are deleted during activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v3'
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v4'
 const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
+
+// Workbox's internal precache cache is named "workbox-precache-v2-<scope>"
+// (scope includes the full origin + path). We preserve any cache whose name
+// starts with "workbox-precache-v2" so Workbox can manage its own cleanup.
+const WORKBOX_PRECACHE_PREFIX = 'workbox-precache-v2'
 
 // ── Runtime: Firebase Storage audio / cover art ───────────────────────────────
 registerRoute(
@@ -75,7 +80,12 @@ self.addEventListener('activate', (event) => {
       const allCacheNames = await caches.keys()
       await Promise.all(
         allCacheNames
-          .filter(name => !name.startsWith(CURRENT_CACHE_PREFIX) && name !== 'workbox-precache-v2')
+          .filter(name =>
+            // Keep: caches belonging to this SW version
+            !name.startsWith(CURRENT_CACHE_PREFIX) &&
+            // Keep: Workbox's own precache store (named "workbox-precache-v2-<scope>")
+            !name.startsWith(WORKBOX_PRECACHE_PREFIX)
+          )
           .map(name => {
             console.log('[SW] Deleting stale cache:', name)
             return caches.delete(name)
