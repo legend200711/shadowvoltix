@@ -8,8 +8,12 @@ import {
 } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 
-// ShadowVoltix Firebase project — all values must come from .env
-// Project ID: shadowvoltix (created exclusively for ShadowVoltix)
+// ── ShadowVoltix canonical Firebase configuration ─────────────────────────────
+// ALL values come from environment variables — NO hardcoded fallbacks.
+// Dev: set in .env (see .env.example)
+// CI/CD: set as GitHub Actions secrets (VITE_FIREBASE_*)
+const EXPECTED_PROJECT_ID = 'shadowvoltix'
+
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -20,22 +24,34 @@ const firebaseConfig = {
   appId:             import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-// Runtime guard: log the active project in development so misconfiguration
-// is immediately visible in the browser console.
-if (import.meta.env.DEV) {
-  console.info(
-    '%c[ShadowVoltix] Firebase project: %s',
-    'color:#00aaff;font-weight:bold',
-    firebaseConfig.projectId || '(NOT SET — check .env)'
-  )
-  if (firebaseConfig.projectId !== 'shadowvoltix') {
-    console.error(
-      '[ShadowVoltix] ⚠️  WRONG FIREBASE PROJECT! Expected "shadowvoltix", got: "%s". ' +
-      'Check your .env file and restart the dev server.',
-      firebaseConfig.projectId
-    )
-  }
+// ── Hard project validation — runs in ALL environments ───────────────────────
+// If the env vars are missing (e.g. CI build without secrets) or point to the
+// wrong project, halt immediately rather than silently using a wrong database.
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId) {
+  const msg =
+    'Firebase configuration is missing. ' +
+    'Set all VITE_FIREBASE_* environment variables. ' +
+    'In development: check your .env file. ' +
+    'In CI: add VITE_FIREBASE_* repository secrets.'
+  console.error('[ShadowVoltix] FATAL:', msg)
+  throw new Error(msg)
 }
+
+if (firebaseConfig.projectId !== EXPECTED_PROJECT_ID) {
+  const msg =
+    `Incorrect Firebase project. Expected "${EXPECTED_PROJECT_ID}", ` +
+    `got "${firebaseConfig.projectId}". ` +
+    'Update VITE_FIREBASE_PROJECT_ID and all related env vars.'
+  console.error('[ShadowVoltix] FATAL:', msg)
+  throw new Error(msg)
+}
+
+// Safe to log project ID (not a secret) — confirms correct project on every load
+console.info(
+  '%c[ShadowVoltix] ACTIVE FIREBASE PROJECT: %s',
+  'color:#00aaff;font-weight:bold',
+  firebaseConfig.projectId
+)
 
 const app = initializeApp(firebaseConfig)
 

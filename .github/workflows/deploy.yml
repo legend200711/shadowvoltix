@@ -1,0 +1,81 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # ── Firebase env vars ─────────────────────────────────────────────────────
+      # All VITE_FIREBASE_* variables must be set in:
+      #   Repository → Settings → Secrets and variables → Actions → Secrets
+      # Without these the Vite build will produce "undefined" values and the
+      # app will fail to connect to Firebase.
+      - name: Verify Firebase secrets are set
+        run: |
+          if [ -z "$VITE_FIREBASE_API_KEY" ]; then
+            echo "::error::VITE_FIREBASE_API_KEY secret is not set. Go to Settings → Secrets and variables → Actions and add all VITE_FIREBASE_* secrets."
+            exit 1
+          fi
+          if [ -z "$VITE_FIREBASE_PROJECT_ID" ]; then
+            echo "::error::VITE_FIREBASE_PROJECT_ID secret is not set."
+            exit 1
+          fi
+          # Hard fail if the wrong project is configured
+          if [ "$VITE_FIREBASE_PROJECT_ID" != "shadowvoltix" ]; then
+            echo "::error::WRONG FIREBASE PROJECT: expected 'shadowvoltix', got '$VITE_FIREBASE_PROJECT_ID'. Update the secret."
+            exit 1
+          fi
+          echo "Firebase project: $VITE_FIREBASE_PROJECT_ID — OK"
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_DATABASE_URL: ${{ secrets.VITE_FIREBASE_DATABASE_URL }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          VITE_OWNER_UID: ${{ secrets.VITE_OWNER_UID }}
+
+      # ── Guard: ensure old project ID is NOT in the bundle ────────────────────
+      - name: Verify new Firebase project is baked into the bundle
+        run: |
+          if grep -r "tsssssssssssssss-6f760\|remix-studio-4bf8a\|shadow-e90d1" dist/ --include="*.js" --include="*.html" 2>/dev/null; then
+            echo "::error::OLD Firebase project ID found in the production bundle. Deployment aborted."
+            exit 1
+          fi
+          if ! grep -r "shadowvoltix" dist/ --include="*.js" 2>/dev/null | grep -q "shadowvoltix"; then
+            echo "::error::NEW Firebase project ID 'shadowvoltix' not found in the production bundle. Deployment aborted."
+            exit 1
+          fi
+          echo "Bundle check passed — only 'shadowvoltix' Firebase project present."
+
+      - name: Deploy to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          force_orphan: true

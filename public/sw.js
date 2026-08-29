@@ -30,7 +30,7 @@ clientsClaim()
 // ── Cache name for this SW version ────────────────────────────────────────────
 // Every new SW gets a fresh cache name keyed to its precache revision.
 // Old cache names (different prefix) are deleted during activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v2'
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v3'
 const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
