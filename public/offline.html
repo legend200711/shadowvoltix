@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <title>Offline — ShadowVoltix Audio</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100vh;
+      background: #0a0a0f;
+      color: #e8eaf0;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+               env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .container {
+      text-align: center;
+      padding: 2rem 1.5rem;
+      max-width: 360px;
+    }
+    .brand {
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #00aaff;
+      text-shadow: 0 0 20px rgba(0,170,255,0.6);
+      line-height: 1.2;
+      margin-bottom: 2rem;
+    }
+    .icon {
+      font-size: 3.5rem;
+      margin-bottom: 1.25rem;
+      display: block;
+    }
+    h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #e8eaf0;
+      margin-bottom: 0.75rem;
+    }
+    p {
+      font-size: 0.82rem;
+      color: #8892a4;
+      line-height: 1.6;
+      margin-bottom: 1.5rem;
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.65rem 1.4rem;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #0044cc 0%, #00aaff 100%);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      font-family: inherit;
+      letter-spacing: 0.04em;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(0,100,255,0.3);
+    }
+    button:active { transform: scale(0.97); }
+    .divider {
+      width: 40px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #00aaff, transparent);
+      opacity: 0.4;
+      margin: 1.5rem auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="brand">SHADOWVOLTIX<br/>AUDIO</div>
+    <span class="icon">📡</span>
+    <h1>You're Offline</h1>
+    <p>
+      No internet connection. The app shell is cached and ready —
+      reconnect to stream sounds, upload beats, and browse the feed.
+    </p>
+    <div class="divider"></div>
+    <button onclick="window.location.reload()">
+      ↺ Try Again
+    </button>
+  </div>
+</body>
+</html>

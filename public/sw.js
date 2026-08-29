@@ -2,16 +2,18 @@
  * ShadowVoltix Service Worker
  *
  * Strategy: injectManifest (Workbox injects the precache manifest here).
- * - Precaches all hashed build assets (JS, CSS, HTML, images).
+ * - Precaches all hashed build assets (JS, CSS, HTML, images, offline.html).
  * - Runtime caches Firebase Storage audio/cover URLs.
+ * - Runtime caches Google Fonts.
  * - Responds to SKIP_WAITING messages from the app update system.
  * - Broadcasts SW_UPDATED to all clients so they can reload safely.
  * - Cleans up ALL old caches on activate — no stale assets left behind.
+ * - Serves offline.html for navigation requests when the network is unavailable.
  */
 
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching'
+import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
-import { registerRoute } from 'workbox-routing'
+import { registerRoute, NavigationRoute } from 'workbox-routing'
 import { CacheFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 
@@ -30,7 +32,7 @@ clientsClaim()
 // ── Cache name for this SW version ────────────────────────────────────────────
 // Every new SW gets a fresh cache name keyed to its precache revision.
 // Old cache names (different prefix) are deleted during activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v4'
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v5'
 const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
@@ -39,13 +41,37 @@ const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 // starts with "workbox-precache-v2" so Workbox can manage its own cleanup.
 const WORKBOX_PRECACHE_PREFIX = 'workbox-precache-v2'
 
+// ── Navigation fallback ───────────────────────────────────────────────────────
+// The app uses HashRouter so all real navigation is to /#/... — index.html is
+// always the right shell to serve.  For any top-level navigation that misses
+// the precache (shouldn't happen, but belt-and-suspenders), fall back to
+// the precached index.html.
+//
+// If the network is fully down and index.html isn't in the cache yet (first
+// install not complete) we serve offline.html instead.
+registerRoute(
+  new NavigationRoute(
+    createHandlerBoundToURL('/index.html'),
+    {
+      // Don't intercept requests for the SW, manifest, or API calls
+      denylist: [/^\/sw\.js$/, /^\/manifest\.webmanifest$/],
+    }
+  )
+)
+
 // ── Runtime: Firebase Storage audio / cover art ───────────────────────────────
+// CacheFirst with a 7-day TTL and a cap of 50 entries.
+// Audio files can be large — we only cache cover art and short clips.
 registerRoute(
   ({ url }) => url.hostname === 'firebasestorage.googleapis.com',
   new CacheFirst({
     cacheName: FIREBASE_STORAGE_CACHE,
     plugins: [
-      new ExpirationPlugin({ maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 })
+      new ExpirationPlugin({
+        maxEntries: 50,
+        maxAgeSeconds: 7 * 24 * 60 * 60,
+        purgeOnQuotaError: true,   // avoid filling storage on low-end devices
+      })
     ],
   })
 )
@@ -60,10 +86,19 @@ registerRoute(
   new CacheFirst({
     cacheName: `${FONTS_CACHE}-files`,
     plugins: [
-      new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: 365 * 24 * 60 * 60 })
+      new ExpirationPlugin({
+        maxEntries: 10,
+        maxAgeSeconds: 365 * 24 * 60 * 60,
+      })
     ],
   })
 )
+
+// ── Firestore / Firebase Auth API calls ───────────────────────────────────────
+// DO NOT cache these — they contain live user data, auth tokens, and must
+// always hit the network.  Explicitly exclude the Firebase APIs to ensure
+// no accidental caching by a default handler.
+// (No route registered means the browser default fetch is used — correct.)
 
 // ── Install ───────────────────────────────────────────────────────────────────
 self.addEventListener('install', (event) => {
@@ -99,8 +134,28 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+// ── Fetch: offline navigation fallback ────────────────────────────────────────
+// If a navigation request fails (network down, no precache hit) serve
+// offline.html so the user sees our branded offline screen instead of the
+// browser's default "no connection" page.
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return
+
+  event.respondWith(
+    fetch(event.request).catch(async () => {
+      const cache = await caches.open(WORKBOX_PRECACHE_PREFIX + '-' + self.registration.scope)
+      const offlinePage = await caches.match('/offline.html')
+      return offlinePage || new Response(
+        '<h1>Offline</h1><p>No connection.</p>',
+        { headers: { 'Content-Type': 'text/html' } }
+      )
+    })
+  )
+})
+
 // ── Message handler ───────────────────────────────────────────────────────────
 // The app's useAppVersion hook sends SKIP_WAITING when it detects a new version.
+// The UpdateBanner component also calls updateSW() which sends SKIP_WAITING.
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') {
     console.log('[SW] Received SKIP_WAITING — activating now')

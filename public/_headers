@@ -11,9 +11,22 @@
   Cache-Control: no-cache, no-store, must-revalidate
   Service-Worker-Allowed: /
 
+# registerSW.js — injected by vite-plugin-pwa; must be fresh so registration
+# always matches the current build.
+/registerSW.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
 # Web App Manifest — short cache so updated branding/icons reach users quickly.
 /manifest.webmanifest
   Cache-Control: public, max-age=86400
+
+# Root HTML — always revalidate so the app shell never goes stale.
+/index.html
+  Cache-Control: no-cache
+
+# Offline fallback — no-cache so it's always fresh (it's tiny anyway).
+/offline.html
+  Cache-Control: no-cache
 
 # Hashed JS/CSS assets — safe to cache forever (filename changes on each build).
 /assets/*
@@ -22,11 +35,3 @@
 # Icons and static images — cache for a day.
 /icons/*
   Cache-Control: public, max-age=86400
-
-# Root HTML — always revalidate so the app shell never goes stale.
-/index.html
-  Cache-Control: no-cache
-
-# registerSW.js — must be fresh so the SW registration always matches the build.
-/registerSW.js
-  Cache-Control: no-cache, no-store, must-revalidate

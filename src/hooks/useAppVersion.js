@@ -66,7 +66,15 @@ export function useAppVersion() {
       console.log(`[AppVersion] Update detected: ${CURRENT_VERSION} → ${required}`)
       sessionStorage.setItem(SESSION_KEY, required)
 
-      // ── Step 1: ask the waiting SW to skip-waiting ─────────────────────────
+      // ── Step 1: prefer the vite-plugin-pwa updateSW() function ────────────
+      // main.jsx exposes window.__svUpdateSW which calls skipWaiting + reloads.
+      if (typeof window.__svUpdateSW === 'function') {
+        console.log('[AppVersion] Triggering update via vite-plugin-pwa updateSW()')
+        await window.__svUpdateSW(true)
+        return
+      }
+
+      // ── Step 2: fall back to raw SW registration control ──────────────────
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration()
         if (reg) {

@@ -12,6 +12,7 @@ import BottomNav from './components/layout/BottomNav'
 import MiniPlayer from './components/audio/MiniPlayer'
 import AudioEngine from './components/audio/AudioEngine'
 import DiagPanel from './components/ui/DiagPanel'
+import UpdateBanner from './components/ui/UpdateBanner'
 import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
@@ -107,6 +108,7 @@ function AppShell() {
       </Routes>
       <MiniPlayer />
       <BottomNav />
+      <UpdateBanner />
       <DiagPanel />
     </>
   )

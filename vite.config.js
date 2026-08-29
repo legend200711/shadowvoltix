@@ -31,24 +31,63 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'public',
       filename: 'sw.js',
+
+      // registerType: 'prompt' — the app controls when to activate the new SW.
+      // The UpdateBanner component listens for the sw:update-available event and
+      // calls updateSW() only when the user confirms, preventing a mid-session reload.
       registerType: 'prompt',
+
+      // Inject the virtual:pwa-register module into the build so main.jsx can
+      // import registerSW from it.
+      injectRegister: 'script-defer',
+
       base: '/',
-      includeAssets: ['icons/*.png', 'icons/*.svg', '*.svg'],
+
+      // Static assets that should be added to the precache manifest
+      includeAssets: [
+        'icons/*.png',
+        'icons/*.svg',
+        '*.svg',
+        'favicon.svg',
+        'offline.html',
+      ],
+
+      // ── Web App Manifest ────────────────────────────────────────────────────
       manifest: {
         id: '/',
         name: 'ShadowVoltix Audio',
         short_name: 'ShadowVoltix',
-        description: 'Upload sounds. Drop beats. Find something new.',
+        description: 'Upload sounds. Drop beats. Find something new. Music, remixes, DJ mixes, comedy, podcasts, and more.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
+        // Window Controls Overlay gives a native desktop title-bar feel.
+        // Falls back through standalone → minimal-ui for older/unsupported browsers.
         display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
         display: 'standalone',
         orientation: 'any',
+        // utm_source tag lets analytics distinguish PWA traffic from browser traffic
         start_url: '/?utm_source=pwa',
         scope: '/',
         lang: 'en',
         dir: 'ltr',
         categories: ['music', 'entertainment', 'social'],
+        // App shortcuts — appear on long-press of the home screen / taskbar icon
+        shortcuts: [
+          {
+            name: 'Discover',
+            short_name: 'Discover',
+            description: 'Browse all sounds',
+            url: '/#/discover?utm_source=pwa_shortcut',
+            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }]
+          },
+          {
+            name: 'Upload Sound',
+            short_name: 'Upload',
+            description: 'Upload a new sound',
+            url: '/?utm_source=pwa_shortcut&action=upload',
+            icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }]
+          },
+        ],
         icons: [
           {
             src: '/icons/icon-192.png',
@@ -63,12 +102,14 @@ export default defineConfig({
             purpose: 'any'
           },
           {
+            // Maskable icon — fills the adaptive icon shape on Android
             src: '/icons/icon-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'
           },
           {
+            // SVG icon — scales perfectly on any resolution
             src: '/icons/favicon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
@@ -76,17 +117,31 @@ export default defineConfig({
           }
         ]
       },
+
+      // ── injectManifest options ──────────────────────────────────────────────
       injectManifest: {
-        // Precache all hashed build output.
-        // icons/ and root SVGs are already listed in includeAssets above,
-        // so we narrow globPatterns to assets in the dist root and assets/.
-        // Workbox deduplicates by URL, but being explicit avoids the
-        // "precaching without revision" console warning for static assets.
-        globPatterns: ['**/*.{js,css,html,woff2}', 'icons/*.png', '*.svg'],
-        // Strip the utm_source param Workbox adds to start_url so precache
-        // lookups work for both /?utm_source=pwa and / navigation requests.
+        // Precache all hashed build output files.
+        // Workbox deduplicates by URL, being explicit here avoids the
+        // "precaching without revision" warning for unversioned static assets.
+        globPatterns: [
+          '**/*.{js,css,html,woff2}',
+          'icons/*.png',
+          '*.svg',
+          'offline.html',
+        ],
+        // Strip the utm_source param so precache lookups work for both
+        // /?utm_source=pwa and plain / navigation requests.
         dontCacheBustURLsMatching: /\.\w{8}\./,
-      }
+      },
+
+      // ── Dev options ─────────────────────────────────────────────────────────
+      // Enable SW in dev mode so PWA features can be tested with `vite dev`.
+      // Uses the same injectManifest strategy as production.
+      devOptions: {
+        enabled: false,   // set to true locally when debugging SW; keep false by default
+        type: 'module',
+        navigateFallback: 'index.html',
+      },
     })
   ],
   server: { port: 5173 },
