@@ -1,9 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
-import { LogIn, LogOut, Settings, Shield } from 'lucide-react'
+import { LogIn, LogOut, Settings, Shield, Download } from 'lucide-react'
 import { useState } from 'react'
 import AuthModal from '../auth/AuthModal'
+import InstallModal from '../ui/InstallModal'
+import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 
 export default function TopBar({ title }) {
   const { user, profile, isOwner, signOut } = useAuth()
@@ -11,6 +13,8 @@ export default function TopBar({ title }) {
   const navigate = useNavigate()
   const [showAuth, setShowAuth] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
+  const [showInstall, setShowInstall] = useState(false)
+  const { isStandalone } = useInstallPrompt()
 
   async function handleSignOut() {
     await signOut()
@@ -38,6 +42,31 @@ export default function TopBar({ title }) {
             </span>
           </div>
         </Link>
+
+        {/* Download App — hidden when already running as installed PWA */}
+        {!isStandalone && (
+          <button
+            onClick={() => setShowInstall(true)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '0.35rem',
+              padding: '0.35rem 0.65rem',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--border)',
+              background: 'rgba(0,170,255,0.07)',
+              color: 'var(--neon-blue)',
+              fontSize: '0.72rem',
+              fontFamily: 'var(--font-ui)',
+              fontWeight: 600,
+              letterSpacing: '0.04em',
+              whiteSpace: 'nowrap',
+              cursor: 'pointer',
+            }}
+            aria-label="Download App"
+          >
+            <Download size={12} />
+            Download App
+          </button>
+        )}
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -99,6 +128,7 @@ export default function TopBar({ title }) {
       </header>
 
       {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
+      {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
     </>
   )
 }
