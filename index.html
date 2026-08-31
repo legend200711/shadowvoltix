@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/music/icons/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/shadowvoltix/icons/favicon.svg" />
 
     <!-- Viewport: viewport-fit=cover lets content extend behind notch/status bar -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover" />
@@ -19,9 +19,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="ShadowVoltix" />
     <!-- Touch icon for Add to Home Screen prompt on iOS -->
-    <link rel="apple-touch-icon" href="/music/icons/icon-192.png" />
-    <link rel="apple-touch-icon" sizes="192x192" href="/music/icons/icon-192.png" />
-    <link rel="apple-touch-icon" sizes="512x512" href="/music/icons/icon-512.png" />
+    <link rel="apple-touch-icon" href="/shadowvoltix/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/shadowvoltix/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="/shadowvoltix/icons/icon-512.png" />
 
     <!-- ── Android / Chrome ── -->
     <!-- Manifest is auto-injected by vite-plugin-pwa at build time -->
@@ -74,7 +74,7 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function(regs) {
           regs.forEach(function(reg) {
-            if (!reg.scope.includes('/music/')) {
+            if (!reg.scope.includes('/shadowvoltix/')) {
               reg.unregister();
             }
           });

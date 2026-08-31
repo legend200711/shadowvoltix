@@ -30,9 +30,9 @@ cleanupOutdatedCaches()
 clientsClaim()
 
 // ── Cache name for this SW version ────────────────────────────────────────────
-// Bumped to v6 after the /music/ base-path migration — forces all v5 and earlier
-// caches (which used '/' scope) to be deleted on first activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v6'
+// Bumped to v7 after the /shadowvoltix/ base-path migration — forces all v6 and earlier
+// caches (which used '/music/' scope) to be deleted on first activate.
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v7'
 const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
@@ -42,12 +42,12 @@ const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 const WORKBOX_PRECACHE_PREFIX = 'workbox-precache-v2'
 
 // ── Navigation fallback ───────────────────────────────────────────────────────
-// The app uses HashRouter so all real navigation is to /music/#/... — index.html
+// The app uses HashRouter so all real navigation is to /shadowvoltix/#/... — index.html
 // is always the right shell to serve.
-// SW scope is /music/ so it only controls requests under that path.
+// SW scope is /shadowvoltix/ so it only controls requests under that path.
 registerRoute(
   new NavigationRoute(
-    createHandlerBoundToURL('/music/index.html'),
+    createHandlerBoundToURL('/shadowvoltix/index.html'),
     {
       // Don't intercept the SW script or manifest itself
       denylist: [/\/sw\.js$/, /\/manifest\.webmanifest$/],
@@ -140,7 +140,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(event.request).catch(async () => {
       // Try the precached offline page first (path includes the base)
-      const offlinePage = await caches.match('/music/offline.html')
+      const offlinePage = await caches.match('/shadowvoltix/offline.html')
       return offlinePage || new Response(
         '<h1>Offline</h1><p>No connection.</p>',
         { headers: { 'Content-Type': 'text/html' } }

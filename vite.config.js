@@ -16,9 +16,9 @@ function buildVersion() {
 
 const SHADOWVOLTIX_VERSION = process.env.SHADOWVOLTIX_VERSION || buildVersion()
 
-// GitHub Pages deploys to https://legend200711.github.io/music/
+// GitHub Pages deploys to https://legend200711.github.io/shadowvoltix/
 // VITE_BASE_PATH overrides for other hosts (Firebase Hosting uses '/')
-const BASE = process.env.VITE_BASE_PATH || '/music/'
+const BASE = process.env.VITE_BASE_PATH || '/shadowvoltix/'
 
 export default defineConfig({
   base: BASE,
