@@ -3,30 +3,31 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
 
-# Service worker — must never be cached by the browser or CDN so users always
-# get the latest version on every page load.  Service-Worker-Allowed widens the
-# scope to "/" so the SW can control all paths (required when the file lives at
-# the root).
-/sw.js
+# Service worker — never cached; Service-Worker-Allowed widens scope to /shadowvoltix/
+/shadowvoltix/sw.js
   Cache-Control: no-cache, no-store, must-revalidate
-  Service-Worker-Allowed: /
+  Service-Worker-Allowed: /shadowvoltix/
 
-# Web App Manifest — short cache so updated branding/icons reach users quickly.
-/manifest.webmanifest
+# registerSW.js — must always be fresh
+/shadowvoltix/registerSW.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+# Web App Manifest — short cache
+/shadowvoltix/manifest.webmanifest
   Cache-Control: public, max-age=86400
 
-# Hashed JS/CSS assets — safe to cache forever (filename changes on each build).
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
-
-# Icons and static images — cache for a day.
-/icons/*
-  Cache-Control: public, max-age=86400
-
-# Root HTML — always revalidate so the app shell never goes stale.
-/index.html
+# Root HTML — always revalidate
+/shadowvoltix/index.html
   Cache-Control: no-cache
 
-# registerSW.js — must be fresh so the SW registration always matches the build.
-/registerSW.js
-  Cache-Control: no-cache, no-store, must-revalidate
+# Offline fallback — always fresh
+/shadowvoltix/offline.html
+  Cache-Control: no-cache
+
+# Hashed JS/CSS assets — immutable (filename changes on each build)
+/shadowvoltix/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Icons and static images — cache for a day
+/shadowvoltix/icons/*
+  Cache-Control: public, max-age=86400
