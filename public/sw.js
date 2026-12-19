@@ -3,7 +3,9 @@
  *
  * Strategy: injectManifest (Workbox injects the precache manifest here).
  * - Precaches all hashed build assets (JS, CSS, HTML, images, offline.html).
- * - Runtime caches Firebase Storage audio/cover URLs.
+ * - Runtime caches ARTWORK ONLY (Firebase Storage + R2 images), small + capped.
+ * - NEVER caches audio: songs stream straight from the network (Range
+ *   requests/seeking keep working, and phones don't fill up with music).
  * - Runtime caches Google Fonts.
  * - Responds to SKIP_WAITING messages from the app update system.
  * - Broadcasts SW_UPDATED to all clients so they can reload safely.
@@ -13,7 +15,7 @@
 
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
-import { registerRoute, NavigationRoute } from 'workbox-routing'
+import { registerRoute, NavigationRoute, setCatchHandler } from 'workbox-routing'
 import { CacheFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 
@@ -30,10 +32,10 @@ cleanupOutdatedCaches()
 clientsClaim()
 
 // ── Cache name for this SW version ────────────────────────────────────────────
-// Bumped to v7 after the /shadowvoltix/ base-path migration — forces all v6 and earlier
-// caches (which used '/music/' scope) to be deleted on first activate.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v7'
-const FIREBASE_STORAGE_CACHE = `${CURRENT_CACHE_PREFIX}-firebase-storage`
+// v8: the v7 Firebase Storage cache could contain full audio files — bumping
+// the prefix makes activate delete it. v7 itself replaced the '/music/' caches.
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v8'
+const ARTWORK_CACHE = `${CURRENT_CACHE_PREFIX}-artwork`
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
 // Workbox's internal precache cache is named "workbox-precache-v2-<scope>"
@@ -55,17 +57,22 @@ registerRoute(
   )
 )
 
-// ── Runtime: Firebase Storage audio / cover art ───────────────────────────────
-// CacheFirst with a 7-day TTL and a cap of 50 entries.
-// Audio files can be large — we only cache cover art and short clips.
+// ── Runtime: artwork only (Firebase Storage + Cloudflare R2 public bucket) ────
+// Only requests the browser makes for <img> elements are cached. Audio
+// (destination 'audio', Range requests) is deliberately NOT matched, so the
+// browser streams it natively without the service worker in the way.
+// This only changes this app's own SW — Cloudflare caching is untouched.
+const isArtworkHost = (url) =>
+  url.hostname === 'firebasestorage.googleapis.com' || url.hostname.endsWith('.r2.dev')
+
 registerRoute(
-  ({ url }) => url.hostname === 'firebasestorage.googleapis.com',
+  ({ url, request }) => isArtworkHost(url) && request.destination === 'image',
   new CacheFirst({
-    cacheName: FIREBASE_STORAGE_CACHE,
+    cacheName: ARTWORK_CACHE,
     plugins: [
       new ExpirationPlugin({
-        maxEntries: 50,
-        maxAgeSeconds: 7 * 24 * 60 * 60,
+        maxEntries: 60,
+        maxAgeSeconds: 14 * 24 * 60 * 60,
         purgeOnQuotaError: true,   // avoid filling storage on low-end devices
       })
     ],
@@ -130,23 +137,21 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-// ── Fetch: offline navigation fallback ────────────────────────────────────────
-// If a navigation request fails (network down, no precache hit) serve
-// offline.html so the user sees our branded offline screen instead of the
-// browser's default "no connection" page.
-self.addEventListener('fetch', (event) => {
-  if (event.request.mode !== 'navigate') return
-
-  event.respondWith(
-    fetch(event.request).catch(async () => {
-      // Try the precached offline page first (path includes the base)
-      const offlinePage = await caches.match('/shadowvoltix/offline.html')
-      return offlinePage || new Response(
-        '<h1>Offline</h1><p>No connection.</p>',
-        { headers: { 'Content-Type': 'text/html' } }
-      )
-    })
-  )
+// ── Offline fallback ──────────────────────────────────────────────────────────
+// The app shell (index.html) is precached and served by the NavigationRoute
+// above, so the app opens offline. If any navigation still fails (e.g. the
+// precache was evicted), serve the branded offline.html. (Previously a second
+// raw 'fetch' listener tried to respond to requests Workbox had already
+// answered, which threw errors in the SW.)
+setCatchHandler(async ({ request }) => {
+  if (request.mode === 'navigate') {
+    const offlinePage = await caches.match('/shadowvoltix/offline.html', { ignoreSearch: true })
+    return offlinePage || new Response(
+      '<h1>Offline</h1><p>No connection.</p>',
+      { headers: { 'Content-Type': 'text/html' } }
+    )
+  }
+  return Response.error()
 })
 
 // ── Message handler ───────────────────────────────────────────────────────────

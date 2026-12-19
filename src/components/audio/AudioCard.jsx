@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Play, Pause, MessageCircle, Share2, Flag, Music, MoreVertical, Trash2 } from 'lucide-react'
+import { useState, memo } from 'react'
+import { useNavigate, Link } from 'react-router-dom'
+import { Play, Pause, MessageCircle, Share2, Flag, Music, MoreVertical, Trash2, Disc3 } from 'lucide-react'
 import { usePlayer } from '../../contexts/PlayerContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
@@ -9,17 +9,17 @@ import ReportModal from '../ui/ReportModal'
 import ConfirmModal from '../ui/ConfirmModal'
 import { deleteAudioPost } from '../../utils/deleteAudioPost'
 import { formatDistanceToNow } from 'date-fns'
+import { postToTrack, shareLink, albumPath } from '../../utils/tracks'
+import { formatDuration } from '../../utils/audioFiles'
+import { useSettings } from '../../contexts/SettingsContext'
+import Avatar from '../ui/Avatar'
+import ArtistLink from '../ui/ArtistLink'
+import TrackMenu from './TrackMenu'
 
-function formatDuration(s) {
-  if (!s || isNaN(s)) return '--:--'
-  const m = Math.floor(s / 60)
-  const sec = Math.floor(s % 60)
-  return `${m}:${sec.toString().padStart(2, '0')}`
-}
-
-export default function AudioCard({ post, queue = [], onDeleted }) {
+function AudioCard({ post, queue = [], onDeleted }) {
   const navigate = useNavigate()
-  const { loadTrack, track, playing, togglePlay } = usePlayer()
+  const { loadTrack, playTrack, track, playing, buffering, togglePlay } = usePlayer()
+  const { lowData } = useSettings()
   const { user, isOwner: isAdmin } = useAuth()
   const toast = useToast()
 
@@ -37,32 +37,15 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
     if (isCurrentTrack) {
       togglePlay()
     } else {
-      loadTrack({
-        id: post.id,
-        title: post.title,
-        creatorName: post.creatorName,
-        photoURL: post.creatorPhotoURL,
-        coverURL: post.coverURL || null,
-        audioURL: post.audioURL
-      }, queue.map(q => ({
-        id: q.id,
-        title: q.title,
-        creatorName: q.creatorName,
-        photoURL: q.creatorPhotoURL,
-        coverURL: q.coverURL || null,
-        audioURL: q.audioURL
-      })))
+      // Start playback inside the tap (required by iOS / older Android)
+      playTrack(postToTrack(post), (queue.length ? queue : [post]).map(postToTrack))
     }
   }
 
   function handleShare(e) {
     e.stopPropagation()
-    const url = `${window.location.origin}/#/play/${post.id}`
-    if (navigator.share) {
-      navigator.share({ title: post.title, url }).catch(() => {})
-    } else {
-      navigator.clipboard.writeText(url).then(() => toast.success('Link copied!')).catch(() => {})
-    }
+    // Uses the deploy base path (/shadowvoltix/) — the old link dropped it.
+    shareLink({ title: post.title, path: `/play/${post.id}` }, toast)
   }
 
   async function handleDeleteConfirmed() {
@@ -90,8 +73,8 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
         style={{ position: 'relative', cursor: 'pointer' }}
         onClick={() => navigate(`/play/${post.id}`)}
       >
-        {post.coverURL
-          ? <img src={post.coverURL} alt={post.title} className="audio-card__cover" />
+        {post.coverURL && !lowData
+          ? <img src={post.coverURL} alt={post.title} className="audio-card__cover" loading="lazy" decoding="async" />
           : <div className="audio-card__cover-placeholder">
               <div style={{ zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
                 <Music size={32} style={{ color: 'var(--neon-blue)', opacity: 0.6 }} />
@@ -117,7 +100,8 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
             border: '2px solid rgba(0,200,255,0.5)',
             transition: 'all 0.2s'
           }}>
-            {isPlaying ? <Pause size={22} color="#fff" /> : <Play size={22} color="#fff" style={{ marginLeft: 2 }} />}
+            {isCurrentTrack && buffering ? <span className="spinner spinner-light" style={{ width: 22, height: 22, borderWidth: 2 }} />
+              : isPlaying ? <Pause size={22} color="#fff" /> : <Play size={22} color="#fff" style={{ marginLeft: 2 }} />}
           </div>
         </button>
 
@@ -142,24 +126,25 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
       <div style={{ padding: '0.875rem' }}>
         {/* Creator row */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.6rem' }}>
-          <img
-            src={post.creatorPhotoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.creatorName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-            className="avatar avatar-sm"
-            alt={post.creatorName}
-            style={{ cursor: 'pointer' }}
+          <Avatar
+            src={post.creatorPhotoURL}
+            name={post.creatorName}
+            size={36}
             onClick={() => navigate(`/profile/${post.uid}`)}
           />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div
-              style={{ fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              onClick={() => navigate(`/profile/${post.uid}`)}
-            >
-              {post.creatorName}
+            <div className="truncate" style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+              <ArtistLink post={post} />
             </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+            <div className="truncate" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+              {post.artistName && post.creatorName && post.artistName !== post.creatorName && (
+                <>by <Link to={`/profile/${post.uid}`} onClick={e => e.stopPropagation()} style={{ color: 'var(--text-secondary)' }}>{post.creatorName}</Link> · </>
+              )}
               {post.createdAt?.toDate ? formatDistanceToNow(post.createdAt.toDate(), { addSuffix: true }) : ''}
             </div>
           </div>
+
+          <TrackMenu post={post} />
 
           {/* ⋮ menu — only for own posts or admin */}
           {canDelete && (
@@ -200,6 +185,11 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
           <h3 style={{ fontSize: '0.95rem', fontFamily: 'var(--font-ui)', fontWeight: 700, marginBottom: '0.25rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {post.title}
           </h3>
+          {post.albumName && post.albumId && (
+            <Link to={albumPath(post.albumId)} onClick={e => e.stopPropagation()} className="album-chip">
+              <Disc3 size={12} /> {post.albumName}{post.trackNumber ? ` · Track ${post.trackNumber}` : ''}
+            </Link>
+          )}
           {post.description && (
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
               {post.description}
@@ -273,6 +263,8 @@ export default function AudioCard({ post, queue = [], onDeleted }) {
     </div>
   )
 }
+
+export default memo(AudioCard)
 
 function EqBars({ playing }) {
   return (

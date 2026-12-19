@@ -148,6 +148,12 @@ export default defineConfig({
   ],
   server: { port: 5173 },
   build: {
+    // Older-device support: lower JS syntax and CSS for browsers back to
+    // ~2020 (Android Chrome 80+, iOS/macOS Safari 13.1+, Firefox 78+, legacy
+    // Chromium Edge 80+) instead of Vite's modern default (Safari 16 / Chrome 111).
+    // ES modules are still required, so pre-2018 browsers are not supported.
+    target: ['es2019', 'chrome80', 'safari13.1', 'firefox78', 'edge80'],
+    cssTarget: ['chrome80', 'safari13.1', 'firefox78', 'edge80'],
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {

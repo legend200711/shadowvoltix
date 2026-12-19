@@ -1,17 +1,15 @@
+import { useState } from 'react'
 import { usePlayer } from '../../contexts/PlayerContext'
 import { useNavigate } from 'react-router-dom'
-import { Play, Pause, X } from 'lucide-react'
-
-function formatTime(s) {
-  if (!s || isNaN(s)) return '0:00'
-  const m = Math.floor(s / 60)
-  const sec = Math.floor(s % 60)
-  return `${m}:${sec.toString().padStart(2, '0')}`
-}
+import { Play, Pause, X, SkipForward, ListMusic, AlertTriangle } from 'lucide-react'
+import { formatDuration } from '../../utils/audioFiles'
+import CoverArt from '../ui/CoverArt'
+import QueueSheet from './QueueSheet'
 
 export default function MiniPlayer() {
-  const { track, playing, progress, currentTime, duration, togglePlay, seek, loadTrack } = usePlayer()
+  const { track, playing, buffering, error, progress, currentTime, duration, togglePlay, seek, loadTrack, next, queue } = usePlayer()
   const navigate = useNavigate()
+  const [showQueue, setShowQueue] = useState(false)
 
   if (!track) return null
 
@@ -22,70 +20,47 @@ export default function MiniPlayer() {
   }
 
   return (
-    <div className="mini-player">
-      {/* Cover */}
-      <div
-        style={{ width: 48, height: 48, borderRadius: 8, overflow: 'hidden', flexShrink: 0, cursor: 'pointer', border: '1px solid var(--border-glow)' }}
-        onClick={() => navigate(`/play/${track.id}`)}
-      >
-        {track.coverURL
-          ? <img src={track.coverURL} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          : <div style={{ width: '100%', height: '100%', background: 'var(--bg-surface)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <EqBars playing={playing} />
-            </div>
-        }
-      </div>
-
-      {/* Info + Progress */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{ fontSize: '0.85rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', cursor: 'pointer', marginBottom: '0.25rem' }}
-          onClick={() => navigate(`/play/${track.id}`)}
-        >
-          {track.title}
+    <>
+      <div className="mini-player" role="region" aria-label="Now playing">
+        <div style={{ cursor: 'pointer', flexShrink: 0 }} onClick={() => navigate(`/play/${track.id}`)}>
+          <CoverArt src={track.coverURL} size={48} rounded={8} style={{ border: '1px solid var(--border-glow)' }} />
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <div
-            className="progress-bar"
-            style={{ flex: 1 }}
-            onClick={handleProgressClick}
-          >
-            <div className="progress-bar__fill" style={{ width: `${progress * 100}%` }} />
+
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="truncate" style={{ fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer', lineHeight: 1.3 }} onClick={() => navigate(`/play/${track.id}`)}>
+            {track.title}
           </div>
-          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>
-            {formatTime(currentTime)}
-          </span>
+          <div className="truncate" style={{ fontSize: '0.72rem', color: error ? 'var(--danger)' : 'var(--text-secondary)', marginBottom: '0.25rem', lineHeight: 1.3 }}>
+            {error
+              ? <><AlertTriangle size={11} style={{ verticalAlign: '-1px' }} /> {error}</>
+              : buffering ? 'Buffering…' : track.artistName}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div className={`progress-bar ${buffering ? 'buffering' : ''}`} style={{ flex: 1 }} onClick={handleProgressClick}
+              role="slider" aria-label="Seek" aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(currentTime)}>
+              <div className="progress-bar__fill" style={{ width: `${progress * 100}%` }} />
+            </div>
+            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', flexShrink: 0 }}>
+              {formatDuration(currentTime) === '--:--' ? '0:00' : formatDuration(currentTime)}
+              {duration ? ` / ${formatDuration(duration)}` : ''}
+            </span>
+          </div>
         </div>
+
+        <button className="btn btn-icon mini-player__play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
+          {buffering ? <span className="spinner spinner-sm spinner-light" /> : playing ? <Pause size={18} /> : <Play size={18} />}
+        </button>
+        <button className="btn btn-icon btn-ghost mini-player__extra" style={{ width: 34, height: 34 }} onClick={next} aria-label="Next track" disabled={queue.length < 2}>
+          <SkipForward size={16} />
+        </button>
+        <button className="btn btn-icon btn-ghost mini-player__extra" style={{ width: 34, height: 34 }} onClick={() => setShowQueue(true)} aria-label="Open queue">
+          <ListMusic size={16} />
+        </button>
+        <button className="btn btn-icon btn-ghost" style={{ flexShrink: 0, width: 30, height: 30 }} onClick={() => loadTrack(null)} aria-label="Close player">
+          <X size={14} />
+        </button>
       </div>
-
-      {/* Controls */}
-      <button
-        className="btn btn-icon"
-        style={{ background: 'linear-gradient(135deg, var(--electric), var(--neon-blue))', color: '#fff', flexShrink: 0 }}
-        onClick={togglePlay}
-        aria-label={playing ? 'Pause' : 'Play'}
-      >
-        {playing ? <Pause size={18} /> : <Play size={18} />}
-      </button>
-
-      <button
-        className="btn btn-icon btn-ghost"
-        style={{ flexShrink: 0, width: 32, height: 32 }}
-        onClick={() => loadTrack(null)}
-        aria-label="Close player"
-      >
-        <X size={14} />
-      </button>
-    </div>
-  )
-}
-
-function EqBars({ playing }) {
-  return (
-    <div className={`eq-bars ${playing ? '' : 'paused'}`} style={{ height: 24 }}>
-      {[8, 16, 12, 20, 10].map((h, i) => (
-        <div key={i} className="eq-bar" style={{ height: h }} />
-      ))}
-    </div>
+      {showQueue && <QueueSheet onClose={() => setShowQueue(false)} />}
+    </>
   )
 }

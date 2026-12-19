@@ -1,13 +1,13 @@
+import { lazy, Suspense } from 'react'
 import { HashRouter as BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { PlayerProvider } from './contexts/PlayerContext'
 import { ToastProvider } from './contexts/ToastContext'
+import { SettingsProvider } from './contexts/SettingsContext'
 import HomePage from './pages/HomePage'
 import DiscoverPage from './pages/DiscoverPage'
 import PlayerPage from './pages/PlayerPage'
 import ProfilePage from './pages/ProfilePage'
-import NotificationsPage from './pages/NotificationsPage'
-import AdminPage from './pages/AdminPage'
 import BottomNav from './components/layout/BottomNav'
 import MiniPlayer from './components/audio/MiniPlayer'
 import AudioEngine from './components/audio/AudioEngine'
@@ -16,6 +16,18 @@ import UpdateBanner from './components/ui/UpdateBanner'
 import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
+
+// Less-used pages are split into their own chunks so the first load stays
+// small on older phones. The admin dashboard is only ever downloaded by the owner.
+const AdminPage = lazy(() => import('./pages/AdminPage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const AlbumPage = lazy(() => import('./pages/AlbumPage'))
+const ArtistPage = lazy(() => import('./pages/ArtistPage'))
+const LibraryPage = lazy(() => import('./pages/LibraryPage'))
+const PlaylistPage = lazy(() => import('./pages/PlaylistPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+
+const PageFallback = () => <div className="page-loading"><div className="spinner" /></div>
 
 const OWNER_EMAIL = 'christijerina46@gmail.com'
 
@@ -53,7 +65,7 @@ function AdminRoute() {
     )
   }
 
-  return <AdminPage />
+  return <Suspense fallback={<PageFallback />}><AdminPage /></Suspense>
 }
 
 // Gate: don't render any page until Firebase Auth has resolved.
@@ -96,16 +108,25 @@ function AppShell() {
   return (
     <>
       <AudioEngine />
-      <Routes>
-        <Route path="/"               element={<HomePage />} />
-        <Route path="/discover"       element={<DiscoverPage />} />
-        <Route path="/play/:id"       element={<PlayerPage />} />
-        <Route path="/profile/:uid"   element={<ProfilePage />} />
-        <Route path="/profile"        element={<Navigate to="/" replace />} />
-        <Route path="/notifications"  element={<NotificationsPage />} />
-        <Route path="/admin"          element={<AdminRoute />} />
-        <Route path="*"               element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          {/* Public — no account needed */}
+          <Route path="/"               element={<HomePage />} />
+          <Route path="/discover"       element={<DiscoverPage />} />
+          <Route path="/play/:id"       element={<PlayerPage />} />
+          <Route path="/profile/:uid"   element={<ProfilePage />} />
+          <Route path="/profile"        element={<Navigate to="/" replace />} />
+          <Route path="/artist/:name"   element={<ArtistPage />} />
+          <Route path="/album/:albumId" element={<AlbumPage />} />
+          <Route path="/playlist/:uid/:playlistId" element={<PlaylistPage />} />
+          <Route path="/library"        element={<LibraryPage />} />
+          <Route path="/settings"       element={<SettingsPage />} />
+          {/* Account features (pages show a sign-in prompt for guests) */}
+          <Route path="/notifications"  element={<NotificationsPage />} />
+          <Route path="/admin"          element={<AdminRoute />} />
+          <Route path="*"               element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
       <MiniPlayer />
       <BottomNav />
       <UpdateBanner />
@@ -117,13 +138,15 @@ function AppShell() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <ToastProvider>
-          <PlayerProvider>
-            <AppShell />
-          </PlayerProvider>
-        </ToastProvider>
-      </AuthProvider>
+      <SettingsProvider>
+        <AuthProvider>
+          <ToastProvider>
+            <PlayerProvider>
+              <AppShell />
+            </PlayerProvider>
+          </ToastProvider>
+        </AuthProvider>
+      </SettingsProvider>
     </BrowserRouter>
   )
 }
