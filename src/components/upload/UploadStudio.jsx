@@ -64,6 +64,7 @@ export default function UploadStudio({ onClose }) {
   const audioInputRef = useRef()
   const albumCoverRef = useRef()
   const abortersRef = useRef(new Map())            // item.key → abort()
+  const skipKeysRef = useRef(new Set())            // queued songs canceled before they started
   const albumIdRef = useRef(uuidv4())
   const albumCoverRefData = useRef(null)           // { url, key } once uploaded
   const itemsRef = useRef(items)
@@ -175,8 +176,8 @@ export default function UploadStudio({ onClose }) {
     const abort = abortersRef.current.get(key)
     if (abort) abort()
     else {
-      // Waiting in the batch: mark it so the batch worker skips it
-      itemsRef.current = itemsRef.current.map(it => (it.key === key ? { ...it, status: 'canceled' } : it))
+      // Waiting in the batch: tell the batch worker to skip it
+      skipKeysRef.current.add(key)
       patchItem(key, { status: 'canceled', error: null })
     }
   }
@@ -335,6 +336,7 @@ export default function UploadStudio({ onClose }) {
     // Track numbers follow the on-screen order
     const numberOf = key => itemsRef.current.findIndex(x => x.key === key) + 1
     const targetKeys = new Set(targets.map(t => t.key))
+    targetKeys.forEach(k => skipKeysRef.current.delete(k))
     setItems(l => l.map(it => (targetKeys.has(it.key) ? { ...it, status: 'queued', error: null, loaded: 0 } : it)))
     const queue = targets.slice()
     let okCount = 0
@@ -342,8 +344,8 @@ export default function UploadStudio({ onClose }) {
       while (queue.length) {
         const it = queue.shift()
         const current = itemsRef.current.find(x => x.key === it.key)
-        // Skip songs canceled while waiting in the batch
-        if (!current || current.status === 'canceled') continue
+        // Skip songs removed or canceled while waiting in the batch
+        if (!current || skipKeysRef.current.has(it.key)) continue
         if (await publishOne(current, numberOf(it.key), albumCover)) okCount++
       }
     }
@@ -637,7 +639,9 @@ export default function UploadStudio({ onClose }) {
                 disabled={!publishable.length || !rightsConfirmed || batchRunning}
               >
                 <Upload size={16} />
-                {publishable.length > 1 ? `Publish all ${publishable.length} songs` : publishable.length === 1 ? 'Publish song' : 'All songs published'}
+                {uploadingCount && !publishable.length ? 'Publishing…'
+                  : publishable.length > 1 ? `Publish all ${publishable.length} songs`
+                  : publishable.length === 1 ? 'Publish song' : 'All songs published'}
                 {mode === 'album' && publishable.length > 0 ? ' as album' : ''}
               </button>
               {publishedCount > 0 && !uploadingCount && !publishable.length && (

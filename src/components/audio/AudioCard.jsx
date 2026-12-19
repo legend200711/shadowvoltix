@@ -89,7 +89,8 @@ function AudioCard({ post, queue = [], onDeleted }) {
           style={{
             position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: isPlaying ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.2)',
-            transition: 'background 0.2s', cursor: 'pointer', border: 'none'
+            transition: 'background 0.2s', cursor: 'pointer', border: 'none',
+            zIndex: 2   // above the placeholder art (its icon used to swallow taps)
           }}
         >
           <div style={{
@@ -106,17 +107,17 @@ function AudioCard({ post, queue = [], onDeleted }) {
         </button>
 
         {post.category && (
-          <span className="badge badge-blue" style={{ position: 'absolute', top: 8, left: 8 }}>
+          <span className="badge badge-blue" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, pointerEvents: 'none' }}>
             {post.category}
           </span>
         )}
         {post.duration && (
-          <span style={{ position: 'absolute', bottom: 8, right: 8, background: 'rgba(0,0,0,0.7)', borderRadius: 4, fontSize: '0.72rem', padding: '0.15rem 0.4rem', color: '#fff' }}>
+          <span style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 3, pointerEvents: 'none', background: 'rgba(0,0,0,0.7)', borderRadius: 4, fontSize: '0.72rem', padding: '0.15rem 0.4rem', color: '#fff' }}>
             {formatDuration(post.duration)}
           </span>
         )}
         {isPlaying && (
-          <div style={{ position: 'absolute', bottom: 8, left: 8 }}>
+          <div style={{ position: 'absolute', bottom: 8, left: 8, zIndex: 3, pointerEvents: 'none' }}>
             <EqBars playing />
           </div>
         )}

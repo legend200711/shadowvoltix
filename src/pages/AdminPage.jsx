@@ -18,6 +18,7 @@ import {
 import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import TopBar from '../components/layout/TopBar'
+import Avatar from '../components/ui/Avatar'
 
 const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 const OWNER_EMAIL = 'christijerina46@gmail.com'
@@ -521,11 +522,7 @@ export default function AdminPage() {
             {filteredUsers.map(u => (
               <div key={u.id} className="card" style={{ padding: '0.875rem', marginBottom: '0.6rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <img
-                    src={u.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-                    className="avatar avatar-sm"
-                    alt={u.displayName}
-                  />
+                  <Avatar src={u.photoURL} name={u.displayName} size={36} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '0.875rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {u.displayName}
