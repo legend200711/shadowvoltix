@@ -1,12 +1,18 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import {
-  collection, query, where, orderBy, limit, getDocs,
-  doc, getDoc, updateDoc, increment
+  collection, query, where, orderBy, limit, getDocs
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
-import { Search, X } from 'lucide-react'
+import { Search, X, Disc3, Mic2 } from 'lucide-react'
 import AudioCard from '../components/audio/AudioCard'
+import TrackRow from '../components/audio/TrackRow'
+import CoverArt from '../components/ui/CoverArt'
+import Avatar from '../components/ui/Avatar'
 import TopBar from '../components/layout/TopBar'
+import { useSettings } from '../contexts/SettingsContext'
+import { searchCatalog } from '../utils/catalog'
+import { groupAlbums, albumPath, artistPath } from '../utils/tracks'
 
 const SECTIONS = [
   { id: 'Trending', label: '🔥 Trending', orderField: 'likeCount' },
@@ -18,6 +24,11 @@ const CATEGORIES = ['Music', 'Beats', 'Remix', 'DJ Mixes', 'Instrumental', 'Funn
 export default function DiscoverPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState([])
+  const [searchArtists, setSearchArtists] = useState([])
+  const [searchAlbums, setSearchAlbums] = useState([])
+  const [recent, setRecent] = useState([])
+  const { lowData } = useSettings()
+  const searchSeq = useRef(0)
   const [searching, setSearching] = useState(false)
   const [searchPerformed, setSearchPerformed] = useState(false)
   const [trending, setTrending] = useState([])
@@ -30,10 +41,16 @@ export default function DiscoverPage() {
       try {
         const [tSnap, nSnap] = await Promise.all([
           getDocs(query(collection(db, 'audioPosts'), where('hidden', '==', false), orderBy('likeCount', 'desc'), orderBy('createdAt', 'desc'), limit(6))),
-          getDocs(query(collection(db, 'audioPosts'), where('hidden', '==', false), orderBy('createdAt', 'desc'), limit(6)))
+          // A larger "recent" page also powers the Albums / Artists browse rows
+          getDocs(query(collection(db, 'audioPosts'), where('hidden', '==', false), orderBy('createdAt', 'desc'), limit(lowData ? 12 : 40)))
         ])
         setTrending(tSnap.docs.map(d => ({ id: d.id, ...d.data() })))
-        setNewSounds(nSnap.docs.map(d => ({ id: d.id, ...d.data() })))
+        const recentList = nSnap.docs.map(d => ({ id: d.id, ...d.data() }))
+        setRecent(recentList)
+        setNewSounds(recentList.slice(0, 6))
+
+        // Low-Data Mode: skip the 11 per-category queries
+        if (lowData) return
 
         // Load one per category
         const catData = {}
@@ -53,45 +70,51 @@ export default function DiscoverPage() {
       }
     }
     loadSections()
-  }, [])
+  }, [lowData])
+
+  const browseAlbums = useMemo(() => groupAlbums(recent).slice(0, 8), [recent])
+  const browseArtists = useMemo(() => {
+    const m = new Map()
+    recent.forEach(p => {
+      if (!p.artistName) return
+      const a = m.get(p.artistName) || { name: p.artistName, count: 0, photo: null }
+      a.count++
+      m.set(p.artistName, a)
+    })
+    return [...m.values()].sort((a, b) => b.count - a.count).slice(0, 12)
+  }, [recent])
 
   const handleSearch = useCallback(async (e) => {
     e?.preventDefault()
     if (!searchQuery.trim()) return
+    const seq = ++searchSeq.current
     setSearching(true)
     setSearchPerformed(true)
     try {
-      // Firestore doesn't support full-text search natively.
-      // We implement title prefix search + category match.
-      const sq = searchQuery.toLowerCase().trim()
-      const snap = await getDocs(query(
-        collection(db, 'audioPosts'),
-        where('hidden', '==', false),
-        orderBy('title'),
-        limit(50)
-      ))
-      const all = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      const filtered = all.filter(p =>
-        p.title?.toLowerCase().includes(sq) ||
-        p.creatorName?.toLowerCase().includes(sq) ||
-        p.category?.toLowerCase().includes(sq) ||
-        p.tags?.some(t => t.toLowerCase().includes(sq)) ||
-        p.description?.toLowerCase().includes(sq)
-      )
-      setSearchResults(filtered)
+      // Firestore has no full-text search: searchCatalog combines a cached
+      // recent pool, title-prefix and exact-artist queries, then filters
+      // client-side over title, artist, album, uploader, genre and tags.
+      const r = await searchCatalog(searchQuery, { lowData })
+      if (seq !== searchSeq.current) return   // a newer search superseded this one
+      setSearchResults(r.songs)
+      setSearchArtists(r.artists)
+      setSearchAlbums(r.albums)
     } catch {
+      if (seq !== searchSeq.current) return
       setSearchResults([])
+      setSearchArtists([])
+      setSearchAlbums([])
     } finally {
-      setSearching(false)
+      if (seq === searchSeq.current) setSearching(false)
     }
-  }, [searchQuery])
+  }, [searchQuery, lowData])
 
   // Debounced search
   useEffect(() => {
     if (!searchQuery.trim()) { setSearchPerformed(false); setSearchResults([]); return }
-    const t = setTimeout(() => handleSearch(), 500)
+    const t = setTimeout(() => handleSearch(), lowData ? 800 : 450)
     return () => clearTimeout(t)
-  }, [searchQuery, handleSearch])
+  }, [searchQuery, handleSearch, lowData])
 
   function clearSearch() {
     setSearchQuery('')
@@ -109,7 +132,7 @@ export default function DiscoverPage() {
           <Search size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
           <input
             type="search"
-            placeholder="Search sounds, creators, tags…"
+            placeholder="Search songs, artists, albums…"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSearch()}
@@ -137,7 +160,36 @@ export default function DiscoverPage() {
                 No sounds found. Try different keywords.
               </p>
             )}
-            {searchResults.map(p => <AudioCard key={p.id} post={p} queue={searchResults} />)}
+            {searchArtists.length > 0 && (
+              <div style={{ marginBottom: '1rem' }}>
+                <div className="form-label" style={{ marginBottom: '0.4rem' }}>Artists</div>
+                <div className="chips">
+                  {searchArtists.map(a => (
+                    <Link key={a.name} to={artistPath(a.name)} className="chip artist-chip">
+                      <Avatar name={a.name} size={22} /> {a.name}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+            {searchAlbums.length > 0 && (
+              <div style={{ marginBottom: '1rem' }}>
+                <div className="form-label" style={{ marginBottom: '0.4rem' }}>Albums</div>
+                <div className="album-grid">
+                  {searchAlbums.map(a => (
+                    <Link key={a.albumId} to={albumPath(a.albumId)} className="album-tile">
+                      <div className="square"><CoverArt src={a.coverURL} alt={a.albumName} rounded={10} /></div>
+                      <div className="album-tile__title truncate">{a.albumName}</div>
+                      <div className="album-tile__meta truncate">{a.artist}</div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+            {searchResults.length > 0 && <div className="form-label" style={{ marginBottom: '0.4rem' }}>Songs</div>}
+            <div className="track-list">
+              {searchResults.map(p => <TrackRow key={p.id} post={p} queue={searchResults} showAlbum />)}
+            </div>
           </div>
         )}
 
@@ -151,6 +203,40 @@ export default function DiscoverPage() {
                   <span className="section-title">🔥 <span>Trending</span></span>
                 </div>
                 {trending.map(p => <AudioCard key={p.id} post={p} queue={trending} />)}
+              </section>
+            )}
+
+            {/* Artists */}
+            {browseArtists.length > 0 && (
+              <section style={{ marginBottom: '1.5rem' }}>
+                <div className="section-header">
+                  <span className="section-title"><Mic2 size={16} /> <span>Artists</span></span>
+                </div>
+                <div className="chips">
+                  {browseArtists.map(a => (
+                    <Link key={a.name} to={artistPath(a.name)} className="chip artist-chip">
+                      <Avatar name={a.name} size={22} /> {a.name}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Albums */}
+            {browseAlbums.length > 0 && (
+              <section style={{ marginBottom: '1.5rem' }}>
+                <div className="section-header">
+                  <span className="section-title"><Disc3 size={16} /> <span>New Albums</span></span>
+                </div>
+                <div className="album-grid">
+                  {browseAlbums.map(a => (
+                    <Link key={a.albumId} to={albumPath(a.albumId)} className="album-tile">
+                      <div className="square"><CoverArt src={a.coverURL} alt={a.albumName} rounded={10} /></div>
+                      <div className="album-tile__title truncate">{a.albumName}</div>
+                      <div className="album-tile__meta truncate">{a.artist}</div>
+                    </Link>
+                  ))}
+                </div>
               </section>
             )}
 

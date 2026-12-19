@@ -1,8 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
-import { LogIn, LogOut, Settings, Shield, Download } from 'lucide-react'
-import { useState } from 'react'
+import { LogIn, LogOut, Settings, Shield, Download, Bell, User, Library, SlidersHorizontal } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { collection, query, where, onSnapshot } from 'firebase/firestore'
+import { db } from '../../firebase/config'
+import Avatar from '../ui/Avatar'
 import AuthModal from '../auth/AuthModal'
 import InstallModal from '../ui/InstallModal'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
@@ -15,6 +18,19 @@ export default function TopBar({ title }) {
   const [showMenu, setShowMenu] = useState(false)
   const [showInstall, setShowInstall] = useState(false)
   const { isStandalone } = useInstallPrompt()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  // Unread-notification dot (moved here from the bottom nav, same query).
+  useEffect(() => {
+    if (!user) { setUnreadCount(0); return }
+    const q = query(
+      collection(db, 'notifications'),
+      where('recipientUid', '==', user.uid),
+      where('read', '==', false)
+    )
+    const unsub = onSnapshot(q, snap => setUnreadCount(snap.size), () => {})
+    return unsub
+  }, [user])
 
   async function handleSignOut() {
     await signOut()
@@ -27,8 +43,7 @@ export default function TopBar({ title }) {
     <>
       <header style={{
         position: 'sticky', top: 0, zIndex: 300,
-        background: 'rgba(10,10,20,0.97)',
-        backdropFilter: 'blur(20px)',
+        background: 'rgba(10,10,20,0.98)',
         borderBottom: '1px solid var(--border)',
         padding: '0.75rem 1rem',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between'
@@ -64,19 +79,31 @@ export default function TopBar({ title }) {
             aria-label="Download App"
           >
             <Download size={12} />
-            Download App
+            <span className="hide-xs">Download App</span>
+            <span className="show-xs">App</span>
           </button>
         )}
 
         {/* Right side */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {user && (
+            <Link to="/notifications" className="btn btn-icon btn-ghost topbar-icon" aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'}>
+              <Bell size={17} />
+              {unreadCount > 0 && <span className="notif-dot topbar-dot" />}
+            </Link>
+          )}
+          {!user && (
+            <Link to="/settings" className="btn btn-icon btn-ghost topbar-icon" aria-label="Settings">
+              <SlidersHorizontal size={16} />
+            </Link>
+          )}
           {isOwner && (
             <Link
               to="/admin"
               className="owner-admin-btn"
             >
               <Shield size={14} />
-              <span>🛡️ Owner Admin</span>
+              <span className="hide-xs">🛡️ Owner Admin</span>
             </Link>
           )}
           {user ? (
@@ -85,11 +112,7 @@ export default function TopBar({ title }) {
                 onClick={() => setShowMenu(!showMenu)}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
               >
-                <img
-                  src={profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-                  className="avatar avatar-sm"
-                  alt={profile?.displayName || 'User'}
-                />
+                <Avatar src={profile?.photoURL} name={profile?.displayName || 'User'} size={36} alt="Account menu" />
               </button>
               {showMenu && (
                 <>
@@ -103,7 +126,19 @@ export default function TopBar({ title }) {
                       onClick={() => { navigate(`/profile/${user.uid}`); setShowMenu(false) }}
                       style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem', borderRadius: 6, fontSize: '0.85rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer' }}
                     >
-                      <Settings size={14} /> Profile & Settings
+                      <User size={14} /> Profile
+                    </button>
+                    <button
+                      onClick={() => { navigate('/library'); setShowMenu(false) }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem', borderRadius: 6, fontSize: '0.85rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer' }}
+                    >
+                      <Library size={14} /> Library & Playlists
+                    </button>
+                    <button
+                      onClick={() => { navigate('/settings'); setShowMenu(false) }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem', borderRadius: 6, fontSize: '0.85rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer' }}
+                    >
+                      <Settings size={14} /> Settings (Low-Data Mode)
                     </button>
                     <button
                       onClick={handleSignOut}

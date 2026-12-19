@@ -124,14 +124,18 @@ npx cap open android
 ```
 src/
   components/
-    audio/         AudioCard, AudioEngine, MiniPlayer, LikeButton, CommentsSection, UploadModal
+    audio/         AudioCard, AudioEngine, MiniPlayer, LikeButton, CommentsSection, UploadModal,
+                   TrackRow, TrackMenu, QueueSheet, AddToPlaylistModal
     auth/          AuthModal
     layout/        TopBar, BottomNav
     profile/       EditProfileModal
-    ui/            ReportModal
-  contexts/        AuthContext, PlayerContext, ToastContext
+    upload/        UploadStudio
+    ui/            ReportModal, Avatar, CoverArt, ArtistLink, …
+  contexts/        AuthContext, PlayerContext, ToastContext, SettingsContext
   firebase/        config.js
-  pages/           HomePage, DiscoverPage, PlayerPage, ProfilePage, NotificationsPage, AdminPage
+  pages/           HomePage, DiscoverPage, PlayerPage, ProfilePage, NotificationsPage, AdminPage,
+                   ArtistPage, AlbumPage, PlaylistPage, LibraryPage, SettingsPage
+  utils/           catalog, playlists, tracks, audioFiles, sanitize, r2Upload, deleteAudioPost
   styles/          global.css
 ```
 
@@ -139,11 +143,17 @@ src/
 
 ## Features
 
+See [UPGRADE_NOTES.md](UPGRADE_NOTES.md) for the platform upgrade: what changed, how it fits the existing Firebase/Cloudflare setup (unchanged), testing, and known limitations.
+
 | Feature | Status |
 |---------|--------|
 | Google + Email auth | ✅ |
-| Audio upload (MP3/WAV/M4A/AAC/OGG/WebM) | ✅ |
-| 8-minute max validation | ✅ |
+| Multi-song / album Upload Studio (MP3/WAV/M4A/AAC/FLAC/OGG/WebM, 50 MB per song, no length cap) | ✅ |
+| Required artist name on every song | ✅ |
+| Artist pages, album pages, playlists | ✅ |
+| Guest listening — no account needed to browse, search or play | ✅ |
+| Shuffle / repeat / queue / buffering + error recovery / lock-screen controls | ✅ |
+| LOW-DATA MODE + reduced animations (Settings) | ✅ |
 | Custom DJ Player | ✅ |
 | Mini player bar | ✅ |
 | Like/unlike | ✅ |
@@ -172,4 +182,4 @@ src/
 
 ## Content Policy
 
-Users are responsible for content they upload. Inappropriate, harassing, or unauthorized material can be reported and will be reviewed by the site owner. The platform does not automatically verify copyright status of uploads.
+Creators must confirm an ownership/permission declaration before publishing (stored on each song). Users are responsible for content they upload. Inappropriate, harassing, or unauthorized material can be reported and will be reviewed by the site owner. The platform does not automatically verify copyright status of uploads.

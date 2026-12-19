@@ -10,6 +10,7 @@ import { Send, Trash2, Flag, X } from 'lucide-react'
 import ReportModal from '../ui/ReportModal'
 import ConfirmModal from '../ui/ConfirmModal'
 import { formatDistanceToNow } from 'date-fns'
+import Avatar from '../ui/Avatar'
 
 export default function CommentsSection({ audioId, ownerId, audioTitle }) {
   const { user, profile } = useAuth()
@@ -117,11 +118,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
       {/* Input */}
       {user ? (
         <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <img
-            src={profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-            className="avatar avatar-sm"
-            alt=""
-          />
+          <Avatar src={profile?.photoURL} name={profile?.displayName} size={36} alt="" />
           <div style={{ flex: 1, position: 'relative' }}>
             <textarea
               value={text}
@@ -155,12 +152,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {visibleComments.map(comment => (
           <div key={comment.id} style={{ display: 'flex', gap: '0.65rem' }}>
-            <img
-              src={comment.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(comment.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-              className="avatar avatar-sm"
-              alt=""
-              style={{ flexShrink: 0 }}
-            />
+            <Avatar src={comment.photoURL} name={comment.displayName} size={36} alt="" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>{comment.displayName}</span>

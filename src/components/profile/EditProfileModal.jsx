@@ -5,6 +5,8 @@ import { db, auth } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { X, Camera } from 'lucide-react'
+import { cleanText, cleanMultiline, isPlaceholderArtist } from '../../utils/sanitize'
+import Avatar from '../ui/Avatar'
 
 const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 
@@ -38,6 +40,7 @@ export default function EditProfileModal({ profile, onClose }) {
   const toast = useToast()
   const [displayName, setDisplayName] = useState(profile?.displayName || '')
   const [bio, setBio] = useState(profile?.bio || '')
+  const [artistName, setArtistName] = useState(profile?.artistName || '')
   const [photoFile, setPhotoFile] = useState(null)
   const [photoPreview, setPhotoPreview] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -45,7 +48,7 @@ export default function EditProfileModal({ profile, onClose }) {
   function handlePhotoSelect(e) {
     const file = e.target.files[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) { toast.error('Please select an image file.'); return }
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) { toast.error('Please select a JPG, PNG, WebP or GIF image.'); return }
     if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5 MB.'); return }
     setPhotoFile(file)
     setPhotoPreview(URL.createObjectURL(file))
@@ -55,6 +58,7 @@ export default function EditProfileModal({ profile, onClose }) {
     e.preventDefault()
     if (!displayName.trim()) { toast.error('Display name is required.'); return }
     if (displayName.trim().length < 2) { toast.error('Display name must be at least 2 characters.'); return }
+    if (artistName.trim() && isPlaceholderArtist(artistName)) { toast.error('Please enter your real artist name.'); return }
     setLoading(true)
     try {
       let photoURL = profile?.photoURL || null
@@ -64,8 +68,11 @@ export default function EditProfileModal({ profile, onClose }) {
       }
 
       const updates = {
-        displayName: displayName.trim(),
-        bio: bio.trim().slice(0, 200),
+        displayName: cleanText(displayName, 40),
+        bio: cleanMultiline(bio, 500),
+        // Artist name links this profile to its public artist page and is
+        // pre-filled in the Upload Studio. Optional for listeners.
+        artistName: cleanText(artistName, 80),
         photoURL
       }
 
@@ -94,9 +101,10 @@ export default function EditProfileModal({ profile, onClose }) {
             {/* Avatar */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.5rem' }}>
               <div style={{ position: 'relative' }}>
-                <img
-                  src={photoPreview || profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName||'U')}&background=1a1a2e&color=00aaff&bold=true&size=80`}
-                  className="avatar avatar-xl"
+                <Avatar
+                  src={photoPreview || profile?.photoURL}
+                  name={displayName}
+                  size={96}
                   alt="Avatar"
                   style={{ border: '3px solid var(--neon-blue)' }}
                 />
@@ -127,15 +135,28 @@ export default function EditProfileModal({ profile, onClose }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Bio</label>
+              <label className="form-label" htmlFor="artist-name">Artist name (for creators)</label>
+              <input
+                id="artist-name"
+                type="text"
+                value={artistName}
+                onChange={e => setArtistName(e.target.value)}
+                placeholder="The name your music is released under"
+                maxLength={80}
+              />
+              <span className="form-hint">Shown on your public artist page and pre-filled when you upload.</span>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Bio / Artist biography</label>
               <textarea
                 value={bio}
                 onChange={e => setBio(e.target.value)}
-                placeholder="Tell the community about yourself…"
-                rows={3}
-                maxLength={200}
+                placeholder="Tell listeners about yourself and your music…"
+                rows={4}
+                maxLength={500}
               />
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{bio.length}/200</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{bio.length}/500</span>
             </div>
 
             <button className="btn btn-primary w-full" type="submit" disabled={loading}>

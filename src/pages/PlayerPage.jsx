@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { useParams, useNavigate, Link } from 'react-router-dom'
 import { doc, updateDoc, increment, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { usePlayer } from '../contexts/PlayerContext'
@@ -12,15 +12,24 @@ import ConfirmModal from '../components/ui/ConfirmModal'
 import { deleteAudioPost } from '../utils/deleteAudioPost'
 import {
   Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  RotateCcw, Share2, Flag, ChevronLeft, Trash2, Music
+  RotateCcw, Share2, Flag, ChevronLeft, Trash2, Music,
+  Shuffle, Repeat, Repeat1, ListMusic, ListPlus, Disc3, AlertTriangle
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
+import { postToTrack, shareLink, albumPath } from '../utils/tracks'
+import { useSettings } from '../contexts/SettingsContext'
+import Avatar from '../components/ui/Avatar'
+import ArtistLink from '../components/ui/ArtistLink'
+import CoverArt from '../components/ui/CoverArt'
+import QueueSheet from '../components/audio/QueueSheet'
+import AddToPlaylistModal from '../components/audio/AddToPlaylistModal'
 
 function formatTime(s) {
-  if (!s || isNaN(s)) return '0:00'
-  const m = Math.floor(s / 60)
+  if (!s || isNaN(s) || !isFinite(s)) return '0:00'
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
   const sec = Math.floor(s % 60)
-  return `${m}:${sec.toString().padStart(2, '0')}`
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${sec.toString().padStart(2, '0')}`
 }
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -31,10 +40,14 @@ export default function PlayerPage() {
   const { user, isOwner } = useAuth()
   const toast = useToast()
   const {
-    track, playing, progress, currentTime, duration,
-    volume, speed, audioRef,
-    loadTrack, togglePlay, seek, changeVolume, changeSpeed, next, prev
+    track, playing, buffering, error, progress, currentTime, duration,
+    volume, speed, shuffle, repeat, queue,
+    loadTrack, togglePlay, seek, changeVolume, changeSpeed, next, prev,
+    toggleShuffle, cycleRepeat
   } = usePlayer()
+  const { lowData } = useSettings()
+  const [showQueue, setShowQueue] = useState(false)
+  const [showPlaylist, setShowPlaylist] = useState(false)
 
   const [post, setPost] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -50,6 +63,8 @@ export default function PlayerPage() {
   // Load post
   useEffect(() => {
     const ref = doc(db, 'audioPosts', id)
+    setLoading(true)
+    setNotFound(false)
     const unsub = onSnapshot(ref, snap => {
       if (!snap.exists() || snap.data().hidden) {
         setNotFound(true)
@@ -57,6 +72,10 @@ export default function PlayerPage() {
         return
       }
       setPost({ id: snap.id, ...snap.data() })
+      setLoading(false)
+    }, () => {
+      // Hidden/removed posts are denied by rules for visitors — show "not found"
+      setNotFound(true)
       setLoading(false)
     })
     return unsub
@@ -66,16 +85,23 @@ export default function PlayerPage() {
   useEffect(() => {
     if (!post) return
     if (track?.id !== post.id) {
-      loadTrack({
-        id: post.id,
-        title: post.title,
-        creatorName: post.creatorName,
-        photoURL: post.creatorPhotoURL,
-        coverURL: post.coverURL || null,
-        audioURL: post.audioURL
-      })
+      // Load (don't auto-play) — keeps the existing queue if the song is in it
+      loadTrack(postToTrack(post))
     }
   }, [post?.id])
+
+  // Follow the player: when next/prev/auto-advance moves off the song shown
+  // here, show the new song's page.
+  const prevTrackIdRef = useRef(null)
+  useEffect(() => {
+    if (prevTrackIdRef.current === id && track && track.id !== id) {
+      navigate(`/play/${track.id}`, { replace: true })
+    }
+    prevTrackIdRef.current = track?.id ?? null
+  }, [track?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Reset per-song state when the route changes
+  useEffect(() => { setPlayRegistered(false) }, [id])
 
   // Register play count once
   useEffect(() => {
@@ -124,12 +150,7 @@ export default function PlayerPage() {
   }
 
   function handleShare() {
-    const url = window.location.href
-    if (navigator.share) {
-      navigator.share({ title: post?.title, url }).catch(() => {})
-    } else {
-      navigator.clipboard.writeText(url).then(() => toast.success('Link copied!'))
-    }
+    shareLink({ title: post?.title, path: `/play/${id}` }, toast)
   }
 
   if (loading) {
@@ -168,10 +189,10 @@ export default function PlayerPage() {
       <div className="container">
         <div className={`dj-player__artwork ${playing && isThisTrack ? 'playing' : ''}`} style={{ marginBottom: '1.5rem' }}>
           {post.coverURL
-            ? <img src={post.coverURL} alt={post.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ? <CoverArt src={post.coverURL} alt={post.title} priority rounded={0} />
             : <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-secondary) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '1rem' }}>
                 <Music size={60} style={{ color: 'var(--neon-blue)', opacity: 0.7 }} />
-                <WaveformViz playing={playing && isThisTrack} />
+                {!lowData && <WaveformViz playing={playing && isThisTrack} />}
               </div>
           }
         </div>
@@ -181,24 +202,32 @@ export default function PlayerPage() {
           <h1 style={{ fontFamily: 'var(--font-ui)', fontSize: '1.2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
             {post.title}
           </h1>
+          <div style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+            <ArtistLink post={post} style={{ color: 'var(--neon-blue)' }} />
+          </div>
+          {post.albumId && post.albumName && (
+            <Link to={albumPath(post.albumId)} className="album-chip" style={{ marginBottom: '0.6rem' }}>
+              <Disc3 size={13} /> {post.albumName}{post.trackNumber ? ` · Track ${post.trackNumber}` : ''}
+            </Link>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <img
-              src={post.creatorPhotoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.creatorName||'U')}&background=1a1a2e&color=00aaff&bold=true`}
-              className="avatar avatar-sm"
-              alt={post.creatorName}
-              style={{ cursor: 'pointer' }}
+            <Avatar
+              src={post.creatorPhotoURL}
+              name={post.creatorName}
+              size={32}
               onClick={() => navigate(`/profile/${post.uid}`)}
             />
             <div>
               <div
-                style={{ fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+                style={{ fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', color: 'var(--text-secondary)' }}
                 onClick={() => navigate(`/profile/${post.uid}`)}
               >
-                {post.creatorName}
+                Uploaded by {post.creatorName}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                {post.createdAt?.toDate ? formatDistanceToNow(post.createdAt.toDate(), { addSuffix: true }) : ''}
+                {post.releaseDate ? `Released ${post.releaseDate}` : post.createdAt?.toDate ? formatDistanceToNow(post.createdAt.toDate(), { addSuffix: true }) : ''}
                 {post.category && <> · <span className="badge badge-blue" style={{ padding: '0.05rem 0.4rem' }}>{post.category}</span></>}
+                {post.genre && <> · {post.genre}</>}
               </div>
             </div>
           </div>
@@ -206,10 +235,16 @@ export default function PlayerPage() {
 
         {/* Progress bar */}
         <div style={{ marginBottom: '0.5rem' }}>
+          {isThisTrack && (buffering || error) && (
+            <div className={`player-status ${error ? 'error' : ''}`} role="status" aria-live="polite">
+              {error ? <><AlertTriangle size={14} /> {error}</> : <><span className="spinner spinner-sm" /> Buffering…</>}
+            </div>
+          )}
           <div
-            className="dj-player__progress"
+            className={`dj-player__progress ${isThisTrack && buffering ? 'buffering' : ''}`}
             onClick={handleProgressClick}
             style={{ cursor: 'pointer', marginBottom: '0.4rem' }}
+            role="slider" aria-label="Seek" aria-valuemin={0} aria-valuemax={Math.round(duration) || 0} aria-valuenow={Math.round(currentTime)}
           >
             <div
               className="dj-player__progress-fill"
@@ -218,7 +253,7 @@ export default function PlayerPage() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
             <span>{isThisTrack ? formatTime(currentTime) : '0:00'}</span>
-            <span>{formatTime(post.duration)}</span>
+            <span>{formatTime(isThisTrack && duration ? duration : post.duration)}</span>
           </div>
         </div>
 
@@ -226,11 +261,12 @@ export default function PlayerPage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
           <button
             className="btn btn-icon btn-ghost"
-            onClick={handleReplay}
-            aria-label="Replay"
-            style={{ color: 'var(--text-secondary)' }}
+            onClick={toggleShuffle}
+            aria-label="Shuffle"
+            aria-pressed={shuffle}
+            style={{ color: shuffle ? 'var(--success)' : 'var(--text-secondary)' }}
           >
-            <RotateCcw size={20} />
+            <Shuffle size={19} />
           </button>
 
           <button
@@ -257,7 +293,9 @@ export default function PlayerPage() {
               flexShrink: 0
             }}
           >
-            {playing && isThisTrack
+            {isThisTrack && buffering
+              ? <span className="spinner spinner-light" style={{ width: 28, height: 28 }} />
+              : playing && isThisTrack
               ? <Pause size={28} color="#fff" />
               : <Play  size={28} color="#fff" style={{ marginLeft: 3 }} />
             }
@@ -272,6 +310,20 @@ export default function PlayerPage() {
             <SkipForward size={22} />
           </button>
 
+          <button
+            className="btn btn-icon btn-ghost"
+            onClick={cycleRepeat}
+            aria-label={`Repeat: ${repeat}`}
+            style={{ color: repeat !== 'off' ? 'var(--success)' : 'var(--text-secondary)' }}
+          >
+            {repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}
+          </button>
+        </div>
+
+        {/* Secondary controls */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
+          <button className="btn btn-ghost sm" onClick={handleReplay} aria-label="Replay"><RotateCcw size={14} /> Replay</button>
+          <button className="btn btn-ghost sm" onClick={() => setShowQueue(true)} aria-label="Queue"><ListMusic size={14} /> Queue{queue.length > 1 ? ` (${queue.length})` : ''}</button>
           {/* Speed */}
           <div style={{ position: 'relative' }}>
             <button
@@ -325,8 +377,15 @@ export default function PlayerPage() {
         </div>
 
         {/* Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.25rem', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border)' }}>
           <LikeButton audioId={id} likeCount={post.likeCount || 0} size="lg" postOwnerId={post.uid} postTitle={post.title} />
+          <button
+            className="btn"
+            style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', gap: '0.4rem' }}
+            onClick={() => setShowPlaylist(true)}
+          >
+            <ListPlus size={17} /> Save
+          </button>
           <button
             className="btn"
             style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', gap: '0.4rem' }}
@@ -355,9 +414,10 @@ export default function PlayerPage() {
         </div>
 
         {/* Description */}
-        {post.description && (
+        {(post.description || post.albumDescription) && (
           <div style={{ marginBottom: '1.5rem', padding: '1rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>{post.description}</p>
+            {post.description && <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{post.description}</p>}
+            {post.albumDescription && <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', lineHeight: 1.6, whiteSpace: 'pre-line', marginTop: post.description ? '0.5rem' : 0 }}>{post.albumDescription}</p>}
             {post.tags?.length > 0 && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.75rem' }}>
                 {post.tags.map(tag => (
@@ -376,6 +436,9 @@ export default function PlayerPage() {
           <CommentsSection audioId={id} ownerId={post.uid} audioTitle={post.title} />
         </div>
       </div>
+
+      {showQueue && <QueueSheet onClose={() => setShowQueue(false)} />}
+      {showPlaylist && <AddToPlaylistModal post={post} onClose={() => setShowPlaylist(false)} />}
 
       {showReport && (
         <ReportModal
@@ -399,9 +462,10 @@ export default function PlayerPage() {
 }
 
 function WaveformViz({ playing }) {
-  const bars = Array.from({ length: 24 }, (_, i) => ({
-    h: 4 + Math.sin(i * 0.8) * 12 + Math.random() * 8
-  }))
+  // Generated once — the old version re-randomised on every render
+  const bars = useMemo(() => Array.from({ length: 24 }, (_, i) => ({
+    h: 4 + Math.sin(i * 0.8) * 12 + ((i * 7) % 8)
+  })), [])
   return (
     <div className={`waveform ${playing ? 'playing' : ''}`}>
       {bars.map((b, i) => (

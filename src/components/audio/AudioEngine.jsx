@@ -1,38 +1,39 @@
-import { useRef, useEffect } from 'react'
+import { useEffect } from 'react'
 import { usePlayer } from '../../contexts/PlayerContext'
+import { useSettings } from '../../contexts/SettingsContext'
 
+// The single <audio> element for the whole app. It stays mounted (even with no
+// track) so iOS/Android keep the playback "unlocked" after the first tap, and
+// the PlayerContext drives it imperatively. Volume/speed are applied there.
 export default function AudioEngine() {
   const {
-    track, audioRef,
-    onTimeUpdate, onLoadedMetadata, onEnded,
-    play, volume, speed
+    audioRef, setPreloadMode,
+    onTimeUpdate, onLoadedMetadata, onEnded, onPlay, onPause,
+    onWaiting, onPlaying, onCanPlay, onError,
   } = usePlayer()
+  const { lowData } = useSettings()
 
-  // Sync volume and speed whenever they change
+  // Low-Data Mode: don't even fetch metadata until the listener presses play.
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume
-      audioRef.current.playbackRate = speed
-    }
-  }, [volume, speed, audioRef])
-
-  // Auto-play when track changes (only after user action)
-  useEffect(() => {
-    if (track?.audioURL && audioRef.current) {
-      audioRef.current.load()
-    }
-  }, [track?.audioURL, audioRef])
-
-  if (!track) return null
+    setPreloadMode(lowData ? 'none' : 'metadata')
+  }, [lowData, setPreloadMode])
 
   return (
     <audio
       ref={audioRef}
-      src={track.audioURL}
       preload="metadata"
+      playsInline
       onTimeUpdate={onTimeUpdate}
       onLoadedMetadata={onLoadedMetadata}
+      onDurationChange={onLoadedMetadata}
       onEnded={onEnded}
+      onPlay={onPlay}
+      onPause={onPause}
+      onWaiting={onWaiting}
+      onStalled={onWaiting}
+      onPlaying={onPlaying}
+      onCanPlay={onCanPlay}
+      onError={onError}
       style={{ display: 'none' }}
     />
   )

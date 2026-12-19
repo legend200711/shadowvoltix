@@ -1,30 +1,28 @@
-import { NavLink, useNavigate } from 'react-router-dom'
-import { Home, Compass, Plus, Bell, User, Shield } from 'lucide-react'
+import { NavLink } from 'react-router-dom'
+import { Home, Compass, Plus, Library, User, Shield, LogIn } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useState, useEffect } from 'react'
-import { collection, query, where, onSnapshot } from 'firebase/firestore'
-import { db } from '../../firebase/config'
 import UploadModal from '../audio/UploadModal'
 import AuthModal from '../auth/AuthModal'
 
 export default function BottomNav() {
   const { user, isOwner } = useAuth()
-  const navigate = useNavigate()
   const [showUpload, setShowUpload] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
 
+  // PWA home-screen shortcut "Upload" opens ?action=upload (see vite.config manifest)
   useEffect(() => {
-    if (!user) { setUnreadCount(0); return }
-    const q = query(
-      collection(db, 'notifications'),
-      where('recipientUid', '==', user.uid),
-      where('read', '==', false)
-    )
-    const unsub = onSnapshot(q, snap => setUnreadCount(snap.size), () => {})
-    return unsub
-  }, [user])
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('action') !== 'upload') return
+      if (user) setShowUpload(true); else setShowAuth(true)
+      params.delete('action')
+      const qs = params.toString()
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
+    } catch { /* ignore */ }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Uploading genuinely needs an account (creator). Listening never does.
   function handleUploadClick() {
     if (!user) { setShowAuth(true); return }
     setShowUpload(true)
@@ -49,7 +47,7 @@ export default function BottomNav() {
             className="bottom-nav__item"
             style={{ background: 'none', border: 'none', cursor: 'pointer' }}
             onClick={handleUploadClick}
-            aria-label="Upload Sound"
+            aria-label="Upload music"
           >
             <div className="bottom-nav__upload">
               <Plus size={24} color="#fff" strokeWidth={2.5} />
@@ -57,23 +55,25 @@ export default function BottomNav() {
             <span style={{ marginTop: '0.15rem', color: 'var(--neon-blue)', fontSize: '0.55rem' }}>Upload</span>
           </button>
 
-          <NavLink to="/notifications" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
-            <div style={{ position: 'relative' }}>
-              <Bell size={20} />
-              {unreadCount > 0 && (
-                <span className="notif-dot" style={{ position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)', border: '1.5px solid var(--bg-primary)' }} />
-              )}
-            </div>
-            <span>Alerts</span>
+          <NavLink to="/library" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
+            <Library size={20} />
+            <span>Library</span>
           </NavLink>
 
-          <NavLink
-            to={user ? `/profile/${user.uid}` : '/profile'}
-            className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}
-          >
-            <User size={20} />
-            <span>Profile</span>
-          </NavLink>
+          {user ? (
+            <NavLink
+              to={`/profile/${user.uid}`}
+              className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}
+            >
+              <User size={20} />
+              <span>Profile</span>
+            </NavLink>
+          ) : (
+            <button className="bottom-nav__item" style={{ background: 'none', border: 'none', cursor: 'pointer' }} onClick={() => setShowAuth(true)}>
+              <LogIn size={20} />
+              <span>Sign in</span>
+            </button>
+          )}
 
           {isOwner && (
             <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item bottom-nav__item--owner ${isActive ? 'active' : ''}`}>
