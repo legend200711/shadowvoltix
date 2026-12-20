@@ -14,6 +14,7 @@
 //   • Streams with preload="metadata" (or "none" in Low-Data Mode); nothing is
 //     pre-fetched for upcoming tracks and audio is never cached by the SW.
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
+import { onCatalogChange } from '../utils/catalogEvents'
 
 const PlayerContext = createContext(null)
 
@@ -469,6 +470,22 @@ export function PlayerProvider({ children }) {
     window.addEventListener('online', handleOnline)
     return () => window.removeEventListener('online', handleOnline)
   }, [reloadAtLastPosition])
+
+  // Drop deleted / hidden songs from the queue as soon as they're removed
+  useEffect(() => onCatalogChange(({ type, ids }) => {
+    if (type !== 'deleted' || !ids?.length) return
+    const gone = new Set(ids)
+    if (trackRef.current && gone.has(trackRef.current.id)) loadTrack(null)
+    const q0 = queueRef.current
+    if (!q0.some(t => gone.has(t.id))) return
+    const keepIdx = []
+    q0.forEach((t, i) => { if (!gone.has(t.id)) keepIdx.push(i) })
+    const remap = new Map(keepIdx.map((oldI, newI) => [oldI, newI]))
+    const q = keepIdx.map(i => q0[i])
+    const o = orderRef.current.filter(i => remap.has(i)).map(i => remap.get(i))
+    const cur = trackRef.current ? q.findIndex(x => x.id === trackRef.current.id) : -1
+    commitQueue(q, o, cur >= 0 ? Math.max(0, o.indexOf(cur)) : 0)
+  }), [commitQueue, loadTrack])
 
   // ── Media Session (lock screen / notification / hardware keys) ──────────────
   const actionsRef = useRef({})

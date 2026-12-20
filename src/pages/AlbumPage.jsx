@@ -10,6 +10,7 @@ import { useToast } from '../contexts/ToastContext'
 import { fetchAlbumTracks } from '../utils/catalog'
 import { postToTrack, shareLink, artistPath } from '../utils/tracks'
 import { formatDuration } from '../utils/audioFiles'
+import { useCatalogRefresh } from '../utils/catalogEvents'
 
 export default function AlbumPage() {
   const { albumId } = useParams()
@@ -28,6 +29,11 @@ export default function AlbumPage() {
       .catch(() => { if (alive) setError(true) })
     return () => { alive = false }
   }, [albumId])
+
+  // Songs uploaded/deleted → refresh quietly (no spinner)
+  useCatalogRefresh(() => {
+    fetchAlbumTracks(albumId).then(setTracks).catch(() => {})
+  })
 
   if (error) return <PageMessage icon="📡" title="Couldn't load album" text="Check your connection and try again." onBack={() => navigate(-1)} />
   if (!tracks) return <div className="page-loading"><div className="spinner" /></div>

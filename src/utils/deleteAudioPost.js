@@ -6,6 +6,7 @@
 
 import { doc, deleteDoc, collection, getDocs } from 'firebase/firestore'
 import { db } from '../firebase/config'
+import { emitCatalogChange } from './catalogEvents'
 
 const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 
@@ -38,6 +39,8 @@ export async function deleteAudioPost(post, { onSuccess, onError } = {}) {
     // 2. Delete the Firestore document
     await deleteDoc(doc(db, 'audioPosts', post.id))
 
+    // Every open page (and the player queue) drops the song right away
+    emitCatalogChange('deleted', [post.id])
     onSuccess?.()
   } catch (err) {
     console.error('[deleteAudioPost] error:', err)
