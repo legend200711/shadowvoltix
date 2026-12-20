@@ -4,7 +4,7 @@
  * Listens for the custom 'sw:update-available' event dispatched from main.jsx
  * when vite-plugin-pwa's registerSW detects a new service worker waiting.
  *
- * Shows a slim bottom banner (above the BottomNav) with a "Reload" action.
+ * Shows a slim bottom banner (above the mini-player) with a "Reload" action.
  * The user is never force-reloaded mid-session.
  *
  * Also listens for 'sw:offline-ready' to briefly confirm the app is cached.
@@ -52,7 +52,7 @@ export default function UpdateBanner() {
         aria-live="polite"
         style={{
           position: 'fixed',
-          // Sit above the mini-player + bottom-nav stack
+          // Sit above the mini-player
           bottom: 'calc(var(--nav-height) + var(--player-height) + env(safe-area-inset-bottom) + 0.5rem)',
           left: '50%',
           transform: 'translateX(-50%)',

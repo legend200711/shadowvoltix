@@ -4,7 +4,7 @@ import { mainNav, settingsNav } from './navItems'
 import { BrandMark, IconOwner } from '../theme/NavIcons'
 
 // Desktop / large-tablet navigation rail (≥1024px). Hidden by CSS on smaller
-// screens, where the bottom bar + menu drawer take over.
+// screens, where the top-bar menu drawer takes over.
 export function NavList({ onNavigate, className = 'side-nav__list' }) {
   const { user, isOwner } = useAuth()
   const items = [...mainNav(user), settingsNav]

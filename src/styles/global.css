@@ -40,7 +40,7 @@
   --font-brand: 'Orbitron', 'Arial Black', 'Segoe UI', Roboto, sans-serif;
   --font-ui: 'Rajdhani', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --nav-height: 64px;
+  --nav-height: 0px; /* no bottom bar: navigation lives in the side rail / menu drawer */
   --player-height: 80px;
 }
 
@@ -469,88 +469,11 @@ input::placeholder, textarea::placeholder {
 .avatar-xl { width: 96px; height: 96px; }
 
 /* ============================================================
-   BOTTOM NAV
-   ============================================================ */
-.bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  /* Height grows to absorb the home-indicator safe area */
-  height: calc(var(--nav-height) + env(safe-area-inset-bottom));
-  background: rgba(10,10,20,0.99);
-  border-top: 1px solid var(--border);
-  display: flex;
-  align-items: flex-start; /* items sit at top; safe-area padding pushes them up naturally */
-  z-index: 500;
-  /* Push content above the home indicator */
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.bottom-nav__items {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-around;
-}
-
-.bottom-nav__item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.2rem;
-  padding: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.6rem;
-  font-family: var(--font-ui);
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  min-width: 56px;
-  transition: var(--transition);
-  position: relative;
-}
-
-.bottom-nav__item.active { color: var(--neon-blue); }
-.bottom-nav__item.active::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 24px;
-  height: 2px;
-  background: var(--neon-blue);
-  border-radius: 0 0 2px 2px;
-  box-shadow: 0 0 8px var(--neon-blue);
-}
-
-.bottom-nav__upload {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--electric), var(--neon-blue));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 0 20px rgba(0,150,255,0.5);
-  position: relative;
-  top: -8px;
-  transition: var(--transition);
-}
-
-.bottom-nav__upload:hover {
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 0 30px rgba(0,150,255,0.7);
-}
-
-/* ============================================================
    MINI PLAYER BAR
    ============================================================ */
 .mini-player {
   position: fixed;
-  /* Sit directly above the bottom nav (which already includes safe-area-inset-bottom in its height) */
+  /* Sit at the bottom of the screen, above the home indicator */
   bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
   left: 0;
   right: 0;
@@ -1077,24 +1000,6 @@ input[type="range"]::-webkit-slider-thumb {
   color: #e9d5ff;
   box-shadow: 0 0 20px rgba(124,58,237,0.4), inset 0 0 10px rgba(167,139,250,0.08);
   transform: translateY(-1px);
-}
-
-/* Owner item in BottomNav */
-.bottom-nav__item--owner {
-  position: relative;
-}
-
-.bottom-nav__item--owner::before {
-  content: '';
-  position: absolute;
-  top: 4px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(124,58,237,0.12);
-  pointer-events: none;
 }
 
 /* ============================================================
