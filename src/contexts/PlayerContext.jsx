@@ -15,6 +15,7 @@
 //     pre-fetched for upcoming tracks and audio is never cached by the SW.
 import { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react'
 import { onCatalogChange } from '../utils/catalogEvents'
+import { recordRecentlyPlayed } from '../utils/recent'
 
 const PlayerContext = createContext(null)
 
@@ -113,6 +114,7 @@ export function PlayerProvider({ children }) {
     pendingSeekRef.current = null
     waitingOnlineRef.current = false
     wantPlayRef.current = !!autoplay
+    if (autoplay && t) recordRecentlyPlayed(t)
     setTrack(t)
     setCurrentTime(0)
     setDuration(t?.duration || 0)

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronLeft, Wifi, Sparkles, Info } from 'lucide-react'
+import { ChevronLeft, Wifi, Sparkles, Info, CloudLightning } from 'lucide-react'
 import TopBar from '../components/layout/TopBar'
 import { useSettings } from '../contexts/SettingsContext'
 
@@ -16,8 +16,15 @@ function Toggle({ id, checked, onChange, label, description, icon }) {
   )
 }
 
+const ATMO_LABELS = {
+  full: 'Full storm — rain, drifting clouds, lightning',
+  lite: 'Lite — light rain and rare lightning',
+  static: 'Still — the storm as a still image',
+  off: 'Off — plain dark background',
+}
+
 export default function SettingsPage() {
-  const { lowData, setLowData, reduceMotion, setReduceMotion } = useSettings()
+  const { lowData, setLowData, reduceMotion, setReduceMotion, atmosphere, setAtmosphere, atmosphereLevel } = useSettings()
   return (
     <div className="page-enter">
       <TopBar />
@@ -41,6 +48,24 @@ export default function SettingsPage() {
           label="Reduce animations"
           description={lowData ? 'Always on while Low-Data Mode is enabled.' : 'Turns off decorative motion — helpful on older or slower devices.'}
         />
+
+        <div className="setting-row setting-row--select">
+          <span className="setting-row__icon"><CloudLightning size={18} /></span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <label className="setting-row__label" htmlFor="atmosphere">Atmosphere</label>
+            <span className="setting-row__desc">
+              The storm and Reaper behind the app. Now showing: {ATMO_LABELS[atmosphereLevel]}.
+              {(lowData || reduceMotion) && atmosphere !== 'off' ? ' (Kept still while Low-Data Mode or Reduce animations is on.)' : ''}
+            </span>
+          </span>
+          <select id="atmosphere" value={atmosphere} onChange={e => setAtmosphere(e.target.value)}>
+            <option value="auto">Auto (by device)</option>
+            <option value="full">Full storm</option>
+            <option value="lite">Lite</option>
+            <option value="static">Still</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
 
         <div className="card" style={{ padding: '0.875rem', marginTop: '1rem', fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.6rem' }}>
           <Info size={16} style={{ flexShrink: 0, marginTop: 2 }} />

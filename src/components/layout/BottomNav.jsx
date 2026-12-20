@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
-import { Home, Compass, Plus, Library, User, Shield, LogIn } from 'lucide-react'
+import { Shield } from 'lucide-react'
+import { IconHome, IconDiscover, IconUpload, IconLibrary, IconProfile, IconSignIn } from '../theme/NavIcons'
+import { OPEN_UPLOAD_EVENT, OPEN_AUTH_EVENT } from './navItems'
 import { useAuth } from '../../contexts/AuthContext'
 import { useState, useEffect } from 'react'
 import UploadModal from '../audio/UploadModal'
@@ -28,35 +30,43 @@ export default function BottomNav() {
     setShowUpload(true)
   }
 
+  // The desktop rail and mobile menu open the studio / sign-in through events
+  useEffect(() => {
+    const up = () => { if (user) setShowUpload(true); else setShowAuth(true) }
+    const au = () => setShowAuth(true)
+    window.addEventListener(OPEN_UPLOAD_EVENT, up)
+    window.addEventListener(OPEN_AUTH_EVENT, au)
+    return () => { window.removeEventListener(OPEN_UPLOAD_EVENT, up); window.removeEventListener(OPEN_AUTH_EVENT, au) }
+  }, [user])
+
   return (
     <>
       <nav className="bottom-nav" role="navigation" aria-label="Main navigation">
         <div className="bottom-nav__items">
           <NavLink to="/" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} end>
-            <Home size={20} />
+            <IconHome />
             <span>Home</span>
           </NavLink>
 
           <NavLink to="/discover" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
-            <Compass size={20} />
+            <IconDiscover />
             <span>Discover</span>
           </NavLink>
 
           {/* Upload */}
           <button
-            className="bottom-nav__item"
-            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+            className="bottom-nav__item bottom-nav__item--upload"
             onClick={handleUploadClick}
             aria-label="Upload music"
           >
             <div className="bottom-nav__upload">
-              <Plus size={24} color="#fff" strokeWidth={2.5} />
+              <IconUpload size={24} />
             </div>
-            <span style={{ marginTop: '0.15rem', color: 'var(--neon-blue)', fontSize: '0.55rem' }}>Upload</span>
+            <span className="bottom-nav__upload-label">Upload</span>
           </button>
 
           <NavLink to="/library" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
-            <Library size={20} />
+            <IconLibrary />
             <span>Library</span>
           </NavLink>
 
@@ -65,20 +75,20 @@ export default function BottomNav() {
               to={`/profile/${user.uid}`}
               className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}
             >
-              <User size={20} />
+              <IconProfile />
               <span>Profile</span>
             </NavLink>
           ) : (
-            <button className="bottom-nav__item" style={{ background: 'none', border: 'none', cursor: 'pointer' }} onClick={() => setShowAuth(true)}>
-              <LogIn size={20} />
+            <button className="bottom-nav__item" onClick={() => setShowAuth(true)}>
+              <IconSignIn />
               <span>Sign in</span>
             </button>
           )}
 
           {isOwner && (
             <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item bottom-nav__item--owner ${isActive ? 'active' : ''}`}>
-              <Shield size={20} style={{ color: '#a78bfa', filter: 'drop-shadow(0 0 4px #a78bfa88)' }} />
-              <span style={{ color: '#a78bfa', fontWeight: 700 }}>Owner</span>
+              <Shield size={20} />
+              <span>Owner</span>
             </NavLink>
           )}
         </div>

@@ -15,6 +15,7 @@ import { useSettings } from '../../contexts/SettingsContext'
 import Avatar from '../ui/Avatar'
 import ArtistLink from '../ui/ArtistLink'
 import TrackMenu from './TrackMenu'
+import FavoriteButton from '../music/FavoriteButton'
 
 function AudioCard({ post, queue = [], onDeleted }) {
   const navigate = useNavigate()
@@ -67,64 +68,50 @@ function AudioCard({ post, queue = [], onDeleted }) {
   }
 
   return (
-    <div className="audio-card" style={{ marginBottom: '0.75rem' }}>
+    <div className={`audio-card ${isCurrentTrack ? 'current' : ''}`}>
       {/* Cover art / placeholder */}
       <div
-        style={{ position: 'relative', cursor: 'pointer' }}
+        className="audio-card__media"
         onClick={() => navigate(`/play/${post.id}`)}
       >
         {post.coverURL && !lowData
           ? <img src={post.coverURL} alt={post.title} className="audio-card__cover" loading="lazy" decoding="async" />
           : <div className="audio-card__cover-placeholder">
-              <div style={{ zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
-                <Music size={32} style={{ color: 'var(--neon-blue)', opacity: 0.6 }} />
-                <span className="badge badge-blue" style={{ fontSize: '0.65rem' }}>{post.category || 'Audio'}</span>
-              </div>
+              <Music size={30} className="audio-card__ph-icon" />
             </div>
         }
         {/* Play overlay */}
         <button
           onClick={handlePlay}
           aria-label={isPlaying ? 'Pause' : 'Play'}
-          style={{
-            position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            background: isPlaying ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.2)',
-            transition: 'background 0.2s', cursor: 'pointer', border: 'none',
-            zIndex: 2   // above the placeholder art (its icon used to swallow taps)
-          }}
+          className={`audio-card__play ${isPlaying ? 'playing' : ''}`}
         >
-          <div style={{
-            width: 52, height: 52, borderRadius: '50%',
-            background: isPlaying ? 'rgba(0,150,255,0.9)' : 'rgba(0,50,150,0.8)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            boxShadow: '0 0 20px rgba(0,150,255,0.4)',
-            border: '2px solid rgba(0,200,255,0.5)',
-            transition: 'all 0.2s'
-          }}>
-            {isCurrentTrack && buffering ? <span className="spinner spinner-light" style={{ width: 22, height: 22, borderWidth: 2 }} />
-              : isPlaying ? <Pause size={22} color="#fff" /> : <Play size={22} color="#fff" style={{ marginLeft: 2 }} />}
-          </div>
+          {/* above the placeholder art (its icon used to swallow taps) */}
+          <span className="audio-card__play-disc">
+            {isCurrentTrack && buffering ? <span className="spinner spinner-light" style={{ width: 20, height: 20, borderWidth: 2 }} />
+              : isPlaying ? <Pause size={20} color="#fff" /> : <Play size={20} color="#fff" style={{ marginLeft: 2 }} />}
+          </span>
         </button>
 
         {post.category && (
-          <span className="badge badge-blue" style={{ position: 'absolute', top: 8, left: 8, zIndex: 3, pointerEvents: 'none' }}>
+          <span className="badge badge-blue audio-card__badge">
             {post.category}
           </span>
         )}
         {post.duration && (
-          <span style={{ position: 'absolute', bottom: 8, right: 8, zIndex: 3, pointerEvents: 'none', background: 'rgba(0,0,0,0.7)', borderRadius: 4, fontSize: '0.72rem', padding: '0.15rem 0.4rem', color: '#fff' }}>
+          <span className="audio-card__dur">
             {formatDuration(post.duration)}
           </span>
         )}
         {isPlaying && (
-          <div style={{ position: 'absolute', bottom: 8, left: 8, zIndex: 3, pointerEvents: 'none' }}>
+          <div className="audio-card__eq">
             <EqBars playing />
           </div>
         )}
       </div>
 
       {/* Content */}
-      <div style={{ padding: '0.875rem' }}>
+      <div className="audio-card__body">
         {/* Creator row */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.6rem' }}>
           <Avatar
@@ -183,7 +170,7 @@ function AudioCard({ post, queue = [], onDeleted }) {
 
         {/* Title & description */}
         <div style={{ cursor: 'pointer' }} onClick={() => navigate(`/play/${post.id}`)}>
-          <h3 style={{ fontSize: '0.95rem', fontFamily: 'var(--font-ui)', fontWeight: 700, marginBottom: '0.25rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <h3 className="audio-card__title">
             {post.title}
           </h3>
           {post.albumName && post.albumId && (
@@ -192,7 +179,7 @@ function AudioCard({ post, queue = [], onDeleted }) {
             </Link>
           )}
           {post.description && (
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+            <p className="audio-card__desc">
               {post.description}
             </p>
           )}
@@ -200,9 +187,9 @@ function AudioCard({ post, queue = [], onDeleted }) {
 
         {/* Tags */}
         {post.tags?.length > 0 && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.5rem' }}>
+          <div className="audio-card__tags">
             {post.tags.slice(0, 5).map(tag => (
-              <span key={tag} style={{ fontSize: '0.68rem', padding: '0.1rem 0.4rem', borderRadius: 10, background: 'rgba(0,100,255,0.1)', color: 'var(--neon-blue)', border: '1px solid rgba(0,100,255,0.2)' }}>
+              <span key={tag} className="tag-chip">
                 #{tag}
               </span>
             ))}
@@ -210,8 +197,9 @@ function AudioCard({ post, queue = [], onDeleted }) {
         )}
 
         {/* Actions row */}
-        <div style={{ display: 'flex', alignItems: 'center', marginTop: '0.75rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
+        <div className="audio-card__actions">
           <LikeButton audioId={post.id} likeCount={post.likeCount || 0} postOwnerId={post.uid} postTitle={post.title} />
+          <FavoriteButton id={post.id} title={post.title} size={16} />
 
           <button
             className="btn"
