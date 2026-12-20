@@ -127,7 +127,7 @@ src/
     audio/         AudioCard, AudioEngine, MiniPlayer, LikeButton, CommentsSection, UploadModal,
                    TrackRow, TrackMenu, QueueSheet, AddToPlaylistModal
     auth/          AuthModal
-    layout/        TopBar, BottomNav
+    layout/        TopBar, SideNav, NavDrawer, GlobalModals
     profile/       EditProfileModal
     upload/        UploadStudio
     ui/            ReportModal, Avatar, CoverArt, ArtistLink, …

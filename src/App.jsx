@@ -9,7 +9,7 @@ import HomePage from './pages/HomePage'
 import DiscoverPage from './pages/DiscoverPage'
 import PlayerPage from './pages/PlayerPage'
 import ProfilePage from './pages/ProfilePage'
-import BottomNav from './components/layout/BottomNav'
+import GlobalModals from './components/layout/GlobalModals'
 import SideNav from './components/layout/SideNav'
 import MiniPlayer from './components/audio/MiniPlayer'
 import AudioEngine from './components/audio/AudioEngine'
@@ -140,7 +140,7 @@ function AppShell() {
         </Routes>
       </Suspense>
       <MiniPlayer />
-      <BottomNav />
+      <GlobalModals />
       <UpdateBanner />
       <DiagPanel />
     </>

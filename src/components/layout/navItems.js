@@ -7,7 +7,7 @@ import {
 export const OPEN_UPLOAD_EVENT = 'sv:open-upload'
 export const OPEN_AUTH_EVENT = 'sv:open-auth'
 
-/** Opens the Upload Studio (or the sign-in modal for guests). Handled in BottomNav. */
+/** Opens the Upload Studio (or the sign-in modal for guests). Handled in GlobalModals. */
 export function openUploadStudio() {
   window.dispatchEvent(new Event(OPEN_UPLOAD_EVENT))
 }
