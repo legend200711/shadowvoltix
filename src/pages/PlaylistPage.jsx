@@ -10,6 +10,7 @@ import { useToast } from '../contexts/ToastContext'
 import { getPlaylists, updatePlaylist, deletePlaylist, removeTrackFromPlaylist } from '../utils/playlists'
 import { fetchPostsByIds } from '../utils/catalog'
 import { postToTrack, shareLink } from '../utils/tracks'
+import { useCatalogRefresh } from '../utils/catalogEvents'
 import { PageMessage } from './AlbumPage'
 
 // Public playlist page — guests can open and play any playlist the owner has
@@ -39,6 +40,9 @@ export default function PlaylistPage() {
   }, [uid, playlistId])
 
   useEffect(() => { setState({ loading: true }); load() }, [load])
+
+  // Songs deleted → refresh quietly so removed tracks drop out
+  useCatalogRefresh(() => { load() })
 
   if (state.loading) return <div className="page-loading"><div className="spinner" /></div>
   if (state.error) return <PageMessage icon="📡" title="Couldn't load playlist" text="Check your connection and try again." onBack={() => navigate(-1)} />

@@ -19,6 +19,7 @@ import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import TopBar from '../components/layout/TopBar'
 import Avatar from '../components/ui/Avatar'
+import { emitCatalogChange } from '../utils/catalogEvents'
 
 const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 const OWNER_EMAIL = 'christijerina46@gmail.com'
@@ -197,6 +198,7 @@ export default function AdminPage() {
       if (confirmDeletePost.r2AudioKey) await deleteFromR2(confirmDeletePost.r2AudioKey)
       if (confirmDeletePost.r2CoverKey) await deleteFromR2(confirmDeletePost.r2CoverKey)
       await deleteDoc(doc(db, 'audioPosts', confirmDeletePost.id))
+      emitCatalogChange('deleted', [confirmDeletePost.id])
       await logAction('delete_audio', confirmDeletePost.id, `Deleted by admin: ${confirmDeletePost.title}`)
       toast.success('Audio deleted.')
       setConfirmDeletePost(null)
@@ -207,6 +209,7 @@ export default function AdminPage() {
   async function hideAudio(post, hidden) {
     try {
       await updateDoc(doc(db, 'audioPosts', post.id), { hidden })
+      emitCatalogChange(hidden ? 'deleted' : 'updated', [post.id])
       await logAction(hidden ? 'hide_audio' : 'restore_audio', post.id, post.title)
       toast.success(hidden ? 'Audio hidden.' : 'Audio restored.')
     } catch { toast.error('Failed to update.') }

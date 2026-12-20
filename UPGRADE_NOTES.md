@@ -90,6 +90,12 @@ The original project is preserved as the git tag `pre-platform-upgrade-backup`
     hidden-post links spun forever for guests; the waveform re-randomised every
     render.
 
+### Auto-refresh after uploads and deletes
+- **Home feed is live**: it uses a Firestore listener on the same query and index as before, and "load more" just raises the limit. Songs anyone uploads show up, and songs anyone deletes or hides disappear, with no reload.
+- **Same-app changes are announced instantly** (`src/utils/catalogEvents.js`): publishing in Upload Studio, deleting from a card, the player page or the Admin panel, and hiding or restoring in Admin all fire an event. A `BroadcastChannel` passes it to other open tabs. Discover, Profile, Artist, Album and Playlist pages refetch quietly, and the player removes deleted songs from the queue (it stops if the song playing is deleted).
+- Pages other than Home also refetch when you return to them after more than a minute away, which picks up other people's changes.
+- No Firebase or Cloudflare changes: it is all client-side reads of existing collections.
+
 ## Testing performed
 
 The tests used Playwright (Chromium) against the Firebase **Auth + Firestore

@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
-  collection, query, orderBy, where, limit, startAfter,
-  getDocs
+  collection, query, orderBy, where, limit, onSnapshot
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import AudioCard from '../components/audio/AudioCard'
 import TopBar from '../components/layout/TopBar'
+import { onCatalogChange } from '../utils/catalogEvents'
 
 const CATEGORIES = [
   { id: 'all',            label: 'All',          icon: '🔊' },
@@ -26,62 +26,18 @@ const CATEGORIES = [
 const PAGE_SIZE = 10
 const LOAD_TIMEOUT_MS = 12000  // 12 seconds max before showing error
 
-function buildQuery(cat, after = null) {
-  let base
+// One live query per category; "load more" just raises the limit, so the whole
+// visible feed stays live (new uploads appear, deleted/hidden songs vanish).
+// Same filters/orderings as before → same existing composite indexes.
+function buildQuery(cat, size) {
+  const col = collection(db, 'audioPosts')
   if (cat === 'all') {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
-  } else if (cat === 'Trending') {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('likeCount', 'desc'),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
-  } else {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      where('category', '==', cat),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
+    return query(col, where('hidden', '==', false), orderBy('createdAt', 'desc'), limit(size))
   }
-
-  if (!after) return base
-
-  if (cat === 'all') {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
-  } else if (cat === 'Trending') {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('likeCount', 'desc'),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
-  } else {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      where('category', '==', cat),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
+  if (cat === 'Trending') {
+    return query(col, where('hidden', '==', false), orderBy('likeCount', 'desc'), orderBy('createdAt', 'desc'), limit(size))
   }
+  return query(col, where('hidden', '==', false), where('category', '==', cat), orderBy('createdAt', 'desc'), limit(size))
 }
 
 function classifyError(err) {
@@ -111,71 +67,88 @@ export default function HomePage() {
   const [hasMore, setHasMore]       = useState(true)
   const [category, setCategory]     = useState('all')
   const [error, setError]           = useState(null)   // null | error string
-  const lastDocRef                  = useRef(null)
+  const [pageCount, setPageCount]   = useState(1)
+  const [retryKey, setRetryKey]     = useState(0)
   const timeoutRef                  = useRef(null)
+  const loadedRef                   = useRef(false)
 
-  // ── Initial load / category change ──────────────────────────────
-  useEffect(() => {
+  // ── Category change: reset, then the live feed re-subscribes ─────
+  function selectCategory(id) {
+    if (id === category) return
+    clearTimeout(timeoutRef.current)
+    loadedRef.current = false
     setLoading(true)
     setError(null)
     setPosts([])
-    lastDocRef.current = null
     setHasMore(true)
+    setLoadingMore(false)
+    setPageCount(1)
+    setCategory(id)
+  }
 
-    // Hard timeout — never spin forever
-    timeoutRef.current = setTimeout(() => {
-      setLoading(false)
-      setError('timeout')
-    }, LOAD_TIMEOUT_MS)
-
-    getDocs(buildQuery(category))
-      .then(snap => {
+  // ── Live feed (initial load, load more, everyone's uploads/deletes) ──
+  useEffect(() => {
+    const size = PAGE_SIZE * pageCount
+    if (!loadedRef.current) {
+      // Hard timeout — never spin forever on the first load
+      timeoutRef.current = setTimeout(() => {
+        if (!loadedRef.current) { setLoading(false); setError('timeout') }
+      }, LOAD_TIMEOUT_MS)
+    }
+    const unsub = onSnapshot(
+      buildQuery(category, size),
+      snap => {
         clearTimeout(timeoutRef.current)
-        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-        setPosts(data)
-        lastDocRef.current = snap.docs[snap.docs.length - 1] || null
-        setHasMore(snap.docs.length === PAGE_SIZE)
+        // Skip the brief cache-only snapshot when it's empty on first load
+        if (!loadedRef.current && snap.empty && snap.metadata.fromCache) return
+        loadedRef.current = true
+        setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+        setHasMore(snap.docs.length >= size)
         setLoading(false)
+        setLoadingMore(false)
         setError(null)
-      })
-      .catch(err => {
+      },
+      err => {
         clearTimeout(timeoutRef.current)
         console.error('[HomePage] Firestore error:', err?.code, err?.message)
-        setLoading(false)
-        setError(classifyError(err))
-      })
+        setLoadingMore(false)
+        if (!loadedRef.current) {
+          setLoading(false)
+          setError(classifyError(err))
+        }
+      }
+    )
+    return () => { clearTimeout(timeoutRef.current); unsub() }
+  }, [category, pageCount, retryKey])
 
-    return () => clearTimeout(timeoutRef.current)
-  }, [category])
+  // Deletes made in this app disappear instantly, even before the listener
+  // reports them (and in case a stale cache would show them briefly).
+  useEffect(() => onCatalogChange(({ type, ids }) => {
+    if (type !== 'deleted' || !ids?.length) return
+    const gone = new Set(ids)
+    setPosts(prev => prev.filter(p => !gone.has(p.id)))
+  }), [])
 
   // ── Load more ────────────────────────────────────────────────────
-  async function loadMore() {
-    if (!hasMore || loadingMore || !lastDocRef.current) return
+  function loadMore() {
+    if (!hasMore || loadingMore || loading) return
     setLoadingMore(true)
-    try {
-      const snap = await getDocs(buildQuery(category, lastDocRef.current))
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      setPosts(prev => [...prev, ...data])
-      lastDocRef.current = snap.docs[snap.docs.length - 1] || null
-      setHasMore(snap.docs.length === PAGE_SIZE)
-    } catch (err) {
-      console.error('[HomePage] loadMore error:', err?.code, err?.message)
-      // Don't replace the feed — just stop loading more
-    } finally {
-      setLoadingMore(false)
-    }
+    setPageCount(n => n + 1)
   }
 
   // ── Infinite scroll ──────────────────────────────────────────────
   const loaderRef = useRef()
+  const loadMoreRef = useRef(loadMore)
+  useEffect(() => { loadMoreRef.current = loadMore })
   useEffect(() => {
     if (!loaderRef.current) return
+    // Re-created when loading state changes so a loader already in view fires again
     const obs = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) loadMore()
+      if (entries[0].isIntersecting) loadMoreRef.current()
     }, { threshold: 0.1 })
     obs.observe(loaderRef.current)
     return () => obs.disconnect()
-  }, [hasMore, loadingMore, category])
+  }, [hasMore, loadingMore, loading, category])
 
   // ── Render ───────────────────────────────────────────────────────
   return (
@@ -197,7 +170,7 @@ export default function HomePage() {
             <button
               key={cat.id}
               className={`chip ${category === cat.id ? 'active' : ''}`}
-              onClick={() => setCategory(cat.id)}
+              onClick={() => selectCategory(cat.id)}
             >
               <span>{cat.icon}</span> {cat.label}
             </button>
@@ -245,7 +218,7 @@ export default function HomePage() {
             ) : null}
             <button
               className="btn btn-primary"
-              onClick={() => setCategory(c => c)}
+              onClick={() => { setLoading(true); setError(null); loadedRef.current = false; setRetryKey(k => k + 1) }}
             >
               ↺ Retry
             </button>

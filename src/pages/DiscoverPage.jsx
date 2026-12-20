@@ -12,6 +12,7 @@ import Avatar from '../components/ui/Avatar'
 import TopBar from '../components/layout/TopBar'
 import { useSettings } from '../contexts/SettingsContext'
 import { searchCatalog } from '../utils/catalog'
+import { useCatalogRefresh } from '../utils/catalogEvents'
 import { groupAlbums, albumPath, artistPath } from '../utils/tracks'
 
 const SECTIONS = [
@@ -35,6 +36,7 @@ export default function DiscoverPage() {
   const [newSounds, setNewSounds] = useState([])
   const [catResults, setCatResults] = useState({})
   const [loading, setLoading] = useState(true)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     async function loadSections() {
@@ -70,7 +72,7 @@ export default function DiscoverPage() {
       }
     }
     loadSections()
-  }, [lowData])
+  }, [lowData, refreshKey])
 
   const browseAlbums = useMemo(() => groupAlbums(recent).slice(0, 8), [recent])
   const browseArtists = useMemo(() => {
@@ -108,6 +110,12 @@ export default function DiscoverPage() {
       if (seq === searchSeq.current) setSearching(false)
     }
   }, [searchQuery, lowData])
+
+  // Songs uploaded/deleted → refresh the browse rows and any open search
+  useCatalogRefresh(() => {
+    setRefreshKey(k => k + 1)
+    if (searchQuery.trim()) handleSearch()
+  })
 
   // Debounced search
   useEffect(() => {

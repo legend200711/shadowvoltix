@@ -25,7 +25,7 @@ import {
 import {
   cleanText, cleanMultiline, cleanTags, cleanDate, artistNameError, titleError, safeExt,
 } from '../../utils/sanitize'
-import { invalidateRecentCache } from '../../utils/catalog'
+import { emitCatalogChange } from '../../utils/catalogEvents'
 
 const CATEGORIES = ['Music', 'Beats', 'Remix', 'DJ Mixes', 'Instrumental', 'Funny', 'Comedy', 'Voice', 'Sound Effects', 'Podcast', 'Other']
 const CONCURRENCY = 2   // gentle on older phones and slow connections
@@ -290,6 +290,8 @@ export default function UploadStudio({ onClose }) {
       const ref = await addDoc(collection(db, 'audioPosts'), data)
       updateDoc(doc(db, 'users', user.uid), { audioCount: increment(1) }).catch(() => {})
       patchItem(item.key, { status: 'published', publishedId: ref.id, error: null })
+      // Every open page refreshes as each song goes live
+      emitCatalogChange('published', [ref.id])
       return true
     } catch (err) {
       abortersRef.current.delete(item.key)
@@ -351,7 +353,6 @@ export default function UploadStudio({ onClose }) {
     }
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker))
     setBatchRunning(false)
-    invalidateRecentCache()
     if (okCount) toast.success(okCount === 1 ? 'Your song is live! 🎧' : `${okCount} songs are live! 🎧`)
   }
 

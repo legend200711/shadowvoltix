@@ -12,6 +12,7 @@ import EditProfileModal from '../components/profile/EditProfileModal'
 import ReportModal from '../components/ui/ReportModal'
 import Avatar from '../components/ui/Avatar'
 import CoverArt from '../components/ui/CoverArt'
+import { useCatalogRefresh } from '../utils/catalogEvents'
 import { fetchUserTracks } from '../utils/catalog'
 import { groupAlbums, albumPath, artistPath, shareLink } from '../utils/tracks'
 
@@ -24,6 +25,7 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState(null)
   const [profileLoadError, setProfileLoadError] = useState(null) // 'permission' | 'notfound' | null
   const [posts, setPosts] = useState([])
+  const [refreshKey, setRefreshKey] = useState(0)
   const [loading, setLoading] = useState(true)
   const [showEdit, setShowEdit] = useState(false)
   const [showReport, setShowReport] = useState(false)
@@ -66,7 +68,10 @@ export default function ProfilePage() {
     if (!uid) return
     // Same query/index as before, larger page so albums can be grouped
     fetchUserTracks(uid, 100).then(setPosts).catch(() => {})
-  }, [uid])
+  }, [uid, refreshKey])
+
+  // Songs uploaded/deleted → refresh this profile's track list
+  useCatalogRefresh(() => setRefreshKey(k => k + 1))
 
   const albums = useMemo(() => groupAlbums(posts), [posts])
   const singles = useMemo(() => posts.filter(p => !p.albumId), [posts])

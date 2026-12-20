@@ -9,6 +9,7 @@ import { usePlayer } from '../contexts/PlayerContext'
 import { useToast } from '../contexts/ToastContext'
 import { fetchArtistTracks, fetchArtistProfiles } from '../utils/catalog'
 import { postToTrack, shareLink, groupAlbums, albumPath } from '../utils/tracks'
+import { useCatalogRefresh } from '../utils/catalogEvents'
 import { PageMessage } from './AlbumPage'
 
 // Public artist page: /#/artist/<name>. Lists every public song published
@@ -33,6 +34,13 @@ export default function ArtistPage() {
       .catch(() => { if (alive) setError(true) })
     return () => { alive = false }
   }, [name])
+
+  // Songs uploaded/deleted → refresh quietly (no spinner)
+  useCatalogRefresh(() => {
+    Promise.all([fetchArtistTracks(name), fetchArtistProfiles(name)])
+      .then(([t, p]) => { setTracks(t); setProfiles(p) })
+      .catch(() => {})
+  })
 
   const albums = useMemo(() => (tracks ? groupAlbums(tracks) : []), [tracks])
   const singles = useMemo(() => (tracks ? tracks.filter(t => !t.albumId) : []), [tracks])
