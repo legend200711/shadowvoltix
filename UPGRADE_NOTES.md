@@ -96,6 +96,21 @@ The original project is preserved as the git tag `pre-platform-upgrade-backup`
 - Pages other than Home also refetch when you return to them after more than a minute away, which picks up other people's changes.
 - No Firebase or Cloudflare changes: it is all client-side reads of existing collections.
 
+### "The Reaper Edition" visual redesign
+A visual-only redesign layered on top of the existing app. All playback, upload, auth and data logic is unchanged.
+
+- **Theme layer** (`src/styles/reaper.css`, loaded after `global.css`): deep black and midnight-blue tokens, electric-blue edges and glows, and restyled buttons, inputs, chips, modals, cards, top bar, mini-player, full player, Upload Studio and settings.
+- **Storm backdrop** (`src/components/theme/StormBackdrop.jsx`) in five layers: gradient, storm clouds and mist, the hooded Reaper, rain, and lightning. The Reaper (`ReaperFigure.jsx`) is an original inline SVG (no image download) placed behind content under a dark veil, centred and dimmer on phones. Only `transform`/`opacity` are animated. There is no JS animation loop, video, blur filter or backdrop-filter. It is fixed, `pointer-events: none` and `z-index: -1` inside `#root`, so it can never cover or block controls.
+- **Atmosphere setting** (Settings): Auto / Full / Lite / Still / Off. Auto picks Lite or Still on devices with few cores or little memory. Low-Data Mode, Reduce animations and the system *prefers-reduced-motion* setting always force a still frame. Lightning is two quick flickers every 15 s (Full) or 24 s (Lite).
+- **Navigation:** custom line icons (`NavIcons.jsx`) with a brand mark. A desktop side rail (≥1024 px) lists Home, Discover, Music Library, Albums, Artists, Playlists, Upload Studio, Favorites, Profile/Sign in and Settings (plus Owner Admin for the owner). On phones the bottom bar keeps the 5 most-used destinations, and a ☰ menu drawer lists everything.
+- **New pages:** `/albums`, `/artists`, `/favorites`, and `/playlists` (the Library, scrolled to playlists). Albums and artists come from the cached recent-catalog query; there is no new collection.
+- **Favorites (☆):** signed-in users' favorites are stored as a reserved, private `__favorites` entry in the existing `playlists` array on their own users doc (already allowed by the rules). Guests' favorites are stored on the device and merged into the account on first sign-in.
+- **Recently played:** device-only (localStorage), recorded when a track starts.
+- **Home dashboard:** compact hero (under 300 px tall on desktop), a Featured spotlight, Recently played, Trending, Recently released, Featured artists, New albums and auto-generated "Mixes for you" (Fresh Drops, Most Loved, genre mixes), with the live "All sounds" feed below. It uses two reads on existing indexes; one is the cached recent pool shared with search.
+- **Cards:** new song/album/artist/mix tiles. The play button is always visible on touch screens and appears on hover with a mouse. The feed card is now horizontal (artwork left), so artwork stays clear without giant placeholders.
+- **Player:** two-column layout on desktop, glowing progress, a favorite button, and an electric visualizer. The visualizer is CSS-only because Web Audio analysis would mute cross-origin audio files that lack CORS headers.
+- **Older devices:** fallbacks for `inset`, `aspect-ratio`, `conic-gradient` and `background-clip: text`. The build target is unchanged.
+
 ## Testing performed
 
 The tests used Playwright (Chromium) against the Firebase **Auth + Firestore

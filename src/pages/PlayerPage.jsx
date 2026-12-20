@@ -21,6 +21,7 @@ import { useSettings } from '../contexts/SettingsContext'
 import Avatar from '../components/ui/Avatar'
 import ArtistLink from '../components/ui/ArtistLink'
 import CoverArt from '../components/ui/CoverArt'
+import FavoriteButton from '../components/music/FavoriteButton'
 import QueueSheet from '../components/audio/QueueSheet'
 import AddToPlaylistModal from '../components/audio/AddToPlaylistModal'
 
@@ -186,8 +187,9 @@ export default function PlayerPage() {
       </button>
 
       {/* Artwork */}
-      <div className="container">
-        <div className={`dj-player__artwork ${playing && isThisTrack ? 'playing' : ''}`} style={{ marginBottom: '1.5rem' }}>
+      <div className="container player-layout">
+        <div className="player-layout__art">
+        <div className={`dj-player__artwork ${playing && isThisTrack ? 'playing' : ''}`}>
           {post.coverURL
             ? <CoverArt src={post.coverURL} alt={post.title} priority rounded={0} />
             : <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-secondary) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '1rem' }}>
@@ -196,12 +198,20 @@ export default function PlayerPage() {
               </div>
           }
         </div>
+        {/* Electric visualizer — CSS only (no Web Audio: that would mute
+            cross-origin audio files that lack CORS headers) */}
+        <div className={`electric-viz ${playing && isThisTrack ? 'playing' : ''}`} aria-hidden="true">
+          {Array.from({ length: 28 }, (_, i) => <span key={i} style={{ '--i': i }} />)}
+        </div>
+        </div>
 
+        <div className="player-layout__main">
         {/* Title & creator */}
         <div style={{ marginBottom: '1.25rem' }}>
-          <h1 style={{ fontFamily: 'var(--font-ui)', fontSize: '1.2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-            {post.title}
-          </h1>
+          <div className="player-title-row">
+            <h1 className="player-title">{post.title}</h1>
+            <FavoriteButton id={post.id} title={post.title} size={20} className="fav-btn--boxed" />
+          </div>
           <div style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.5rem' }}>
             <ArtistLink post={post} style={{ color: 'var(--neon-blue)' }} />
           </div>
@@ -264,7 +274,7 @@ export default function PlayerPage() {
             onClick={toggleShuffle}
             aria-label="Shuffle"
             aria-pressed={shuffle}
-            style={{ color: shuffle ? 'var(--success)' : 'var(--text-secondary)' }}
+            style={{ color: shuffle ? 'var(--neon-blue-bright)' : 'var(--text-secondary)' }}
           >
             <Shuffle size={19} />
           </button>
@@ -282,16 +292,7 @@ export default function PlayerPage() {
           <button
             onClick={togglePlay}
             aria-label={playing ? 'Pause' : 'Play'}
-            style={{
-              width: 72, height: 72,
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, var(--electric) 0%, var(--neon-blue-bright) 100%)',
-              border: 'none', cursor: 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: playing ? '0 0 40px rgba(0,200,255,0.6)' : '0 0 20px rgba(0,150,255,0.3)',
-              transition: 'all 0.2s',
-              flexShrink: 0
-            }}
+            className={`player-main-btn ${playing && isThisTrack ? 'playing' : ''}`}
           >
             {isThisTrack && buffering
               ? <span className="spinner spinner-light" style={{ width: 28, height: 28 }} />
@@ -314,7 +315,7 @@ export default function PlayerPage() {
             className="btn btn-icon btn-ghost"
             onClick={cycleRepeat}
             aria-label={`Repeat: ${repeat}`}
-            style={{ color: repeat !== 'off' ? 'var(--success)' : 'var(--text-secondary)' }}
+            style={{ color: repeat !== 'off' ? 'var(--neon-blue-bright)' : 'var(--text-secondary)' }}
           >
             {repeat === 'one' ? <Repeat1 size={19} /> : <Repeat size={19} />}
           </button>
@@ -434,6 +435,7 @@ export default function PlayerPage() {
         <div className="neon-divider" />
         <div style={{ paddingTop: '1rem', paddingBottom: '2rem' }}>
           <CommentsSection audioId={id} ownerId={post.uid} audioTitle={post.title} />
+        </div>
         </div>
       </div>
 

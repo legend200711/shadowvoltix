@@ -5,6 +5,7 @@ import { Play, Pause, X, SkipForward, ListMusic, AlertTriangle } from 'lucide-re
 import { formatDuration } from '../../utils/audioFiles'
 import CoverArt from '../ui/CoverArt'
 import QueueSheet from './QueueSheet'
+import FavoriteButton from '../music/FavoriteButton'
 
 export default function MiniPlayer() {
   const { track, playing, buffering, error, progress, currentTime, duration, togglePlay, seek, loadTrack, next, queue } = usePlayer()
@@ -47,6 +48,7 @@ export default function MiniPlayer() {
           </div>
         </div>
 
+        <FavoriteButton id={track.id} title={track.title} size={16} className="mini-player__extra mini-player__fav" />
         <button className="btn btn-icon mini-player__play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'}>
           {buffering ? <span className="spinner spinner-sm spinner-light" /> : playing ? <Pause size={18} /> : <Play size={18} />}
         </button>

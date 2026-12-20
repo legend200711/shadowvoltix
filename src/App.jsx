@@ -4,18 +4,22 @@ import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { PlayerProvider } from './contexts/PlayerContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { SettingsProvider } from './contexts/SettingsContext'
+import { FavoritesProvider } from './contexts/FavoritesContext'
 import HomePage from './pages/HomePage'
 import DiscoverPage from './pages/DiscoverPage'
 import PlayerPage from './pages/PlayerPage'
 import ProfilePage from './pages/ProfilePage'
 import BottomNav from './components/layout/BottomNav'
+import SideNav from './components/layout/SideNav'
 import MiniPlayer from './components/audio/MiniPlayer'
 import AudioEngine from './components/audio/AudioEngine'
 import DiagPanel from './components/ui/DiagPanel'
+import StormBackdrop from './components/theme/StormBackdrop'
 import UpdateBanner from './components/ui/UpdateBanner'
 import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
+import './styles/reaper.css'
 
 // Less-used pages are split into their own chunks so the first load stays
 // small on older phones. The admin dashboard is only ever downloaded by the owner.
@@ -26,6 +30,9 @@ const ArtistPage = lazy(() => import('./pages/ArtistPage'))
 const LibraryPage = lazy(() => import('./pages/LibraryPage'))
 const PlaylistPage = lazy(() => import('./pages/PlaylistPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const AlbumsPage = lazy(() => import('./pages/AlbumsPage'))
+const ArtistsPage = lazy(() => import('./pages/ArtistsPage'))
+const FavoritesPage = lazy(() => import('./pages/FavoritesPage'))
 
 const PageFallback = () => <div className="page-loading"><div className="spinner" /></div>
 
@@ -79,7 +86,7 @@ function AppShell() {
     return (
       <div style={{
         position: 'fixed', inset: 0,
-        background: 'var(--bg-primary)',
+        background: 'rgba(1,3,9,0.55)',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
         gap: '1rem', zIndex: 9000
@@ -108,6 +115,7 @@ function AppShell() {
   return (
     <>
       <AudioEngine />
+      <SideNav />
       <Suspense fallback={<PageFallback />}>
         <Routes>
           {/* Public — no account needed */}
@@ -120,6 +128,10 @@ function AppShell() {
           <Route path="/album/:albumId" element={<AlbumPage />} />
           <Route path="/playlist/:uid/:playlistId" element={<PlaylistPage />} />
           <Route path="/library"        element={<LibraryPage />} />
+          <Route path="/playlists"      element={<LibraryPage focus="playlists" />} />
+          <Route path="/albums"         element={<AlbumsPage />} />
+          <Route path="/artists"        element={<ArtistsPage />} />
+          <Route path="/favorites"      element={<FavoritesPage />} />
           <Route path="/settings"       element={<SettingsPage />} />
           {/* Account features (pages show a sign-in prompt for guests) */}
           <Route path="/notifications"  element={<NotificationsPage />} />
@@ -139,11 +151,14 @@ export default function App() {
   return (
     <BrowserRouter>
       <SettingsProvider>
+        <StormBackdrop />
         <AuthProvider>
           <ToastProvider>
-            <PlayerProvider>
-              <AppShell />
-            </PlayerProvider>
+            <FavoritesProvider>
+              <PlayerProvider>
+                <AppShell />
+              </PlayerProvider>
+            </FavoritesProvider>
           </ToastProvider>
         </AuthProvider>
       </SettingsProvider>

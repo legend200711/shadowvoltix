@@ -10,6 +10,9 @@ import { db } from '../firebase/config'
 import { cleanText, cleanMultiline } from './sanitize'
 
 export const MAX_PLAYLISTS = 50
+// Favorites live in the same array as a reserved, never-public playlist.
+export const FAVORITES_ID = '__favorites'
+export const isUserPlaylist = p => p && p.id !== FAVORITES_ID
 export const MAX_PLAYLIST_TRACKS = 500
 
 function newId() {
@@ -76,4 +79,17 @@ export function removeTrackFromPlaylist(uid, id, trackId) {
   return mutate(uid, list => list.map(p =>
     p.id === id ? { ...p, trackIds: p.trackIds.filter(t => t !== trackId), updatedAt: Date.now() } : p
   ))
+}
+
+/** Replace the Favorites track list (creates the reserved entry if needed). */
+export function setFavoriteIds(uid, trackIds) {
+  return mutate(uid, list => {
+    const now = Date.now()
+    const ids = [...new Set(trackIds)].slice(0, MAX_PLAYLIST_TRACKS)
+    const i = list.findIndex(p => p.id === FAVORITES_ID)
+    if (i === -1) return [...list, { id: FAVORITES_ID, name: 'Favorites', description: '', isPublic: false, trackIds: ids, createdAt: now, updatedAt: now }]
+    const out = list.slice()
+    out[i] = { ...out[i], isPublic: false, trackIds: ids, updatedAt: now }
+    return out
+  })
 }

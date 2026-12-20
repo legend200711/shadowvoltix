@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ListMusic, Plus, Lock, Globe, Settings, LogIn } from 'lucide-react'
 import TopBar from '../components/layout/TopBar'
@@ -6,11 +6,16 @@ import AuthModal from '../components/auth/AuthModal'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import { usePlayer } from '../contexts/PlayerContext'
-import { getPlaylists, createPlaylist } from '../utils/playlists'
+import { getPlaylists, createPlaylist, isUserPlaylist } from '../utils/playlists'
+import { useFavorites } from '../contexts/FavoritesContext'
+import { useRecentlyPlayed } from '../utils/recent'
+import Shelf from '../components/music/Shelf'
+import MusicTile from '../components/music/MusicTile'
+import { IconLibrary, IconAlbums, IconArtists, IconPlaylists, IconFavorites } from '../components/theme/NavIcons'
 
-// "Your Library": saved playlists (needs an account) + quick links that work
-// for everyone (queue, settings).
-export default function LibraryPage() {
+// "Music Library": hub tiles (Albums, Artists, Playlists, Favorites), recently
+// played (this device), and saved playlists (needs an account).
+export default function LibraryPage({ focus }) {
   const { user } = useAuth()
   const toast = useToast()
   const { queue, track } = usePlayer()
@@ -19,10 +24,18 @@ export default function LibraryPage() {
   const [isPublic, setIsPublic] = useState(true)
   const [busy, setBusy] = useState(false)
   const [showAuth, setShowAuth] = useState(false)
+  const { favoriteIds } = useFavorites()
+  const recent = useRecentlyPlayed()
+  const playlistsRef = useRef(null)
+
+  // /playlists opens the same page scrolled to the playlists section
+  useEffect(() => {
+    if (focus === 'playlists') playlistsRef.current?.scrollIntoView({ block: 'start' })
+  }, [focus])
 
   useEffect(() => {
     if (!user) { setPlaylists(null); return }
-    getPlaylists(user.uid).then(r => setPlaylists(r.playlists)).catch(() => setPlaylists([]))
+    getPlaylists(user.uid).then(r => setPlaylists(r.playlists.filter(isUserPlaylist))).catch(() => setPlaylists([]))
   }, [user])
 
   async function handleCreate(e) {
@@ -30,7 +43,7 @@ export default function LibraryPage() {
     if (!name.trim() || busy) return
     setBusy(true)
     try {
-      setPlaylists(await createPlaylist(user.uid, { name, isPublic }))
+      setPlaylists((await createPlaylist(user.uid, { name, isPublic })).filter(isUserPlaylist))
       setName('')
       toast.success('Playlist created')
     } catch (err) {
@@ -42,9 +55,29 @@ export default function LibraryPage() {
     <div className="page-enter">
       <TopBar />
       <div className="container" style={{ paddingTop: '1rem' }}>
-        <div className="section-header" style={{ marginBottom: '1rem' }}>
-          <span className="section-title"><ListMusic size={16} /> <span>Your Library</span></span>
+        <header className="page-head page-head--row">
+          <div>
+            <h1 className="page-head__title"><IconLibrary size={22} /> Music Library</h1>
+            <p className="page-head__sub">Your music, your way.</p>
+          </div>
           <Link to="/settings" className="btn btn-ghost sm"><Settings size={14} /> Settings</Link>
+        </header>
+
+        <div className="hub-grid">
+          <Link to="/albums" className="hub-tile"><IconAlbums size={26} /><span>Albums</span></Link>
+          <Link to="/artists" className="hub-tile"><IconArtists size={26} /><span>Artists</span></Link>
+          <Link to="/favorites" className="hub-tile"><IconFavorites size={26} /><span>Favorites</span><small>{favoriteIds.length || ''}</small></Link>
+          <a href="#library-playlists" onClick={e => { e.preventDefault(); playlistsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }} className="hub-tile"><IconPlaylists size={26} /><span>Playlists</span></a>
+        </div>
+
+        {recent.length > 0 && (
+          <Shelf title="Recently played" icon={<IconLibrary size={18} />}>
+            {recent.slice(0, 12).map(t => <MusicTile key={t.id} item={t} queue={recent} size="sm" />)}
+          </Shelf>
+        )}
+
+        <div ref={playlistsRef} id="library-playlists" className="shelf__head" style={{ marginTop: '0.5rem', scrollMarginTop: '80px' }}>
+          <h2 className="shelf__title"><IconPlaylists size={18} /><span>Playlists</span></h2>
         </div>
 
         {track && (

@@ -6,6 +6,7 @@ import { db } from '../firebase/config'
 import AudioCard from '../components/audio/AudioCard'
 import TopBar from '../components/layout/TopBar'
 import { onCatalogChange } from '../utils/catalogEvents'
+import HomeDashboard, { HomeHero } from '../components/home/HomeDashboard'
 
 const CATEGORIES = [
   { id: 'all',            label: 'All',          icon: '🔊' },
@@ -155,12 +156,16 @@ export default function HomePage() {
     <div className="page-enter">
       <TopBar />
 
-      {/* Hero */}
-      <div className="hero-header">
-        <div className="hero-header__brand">
-          <span className="glow-text">ShadowVoltix</span>
+      <HomeHero />
+      <div className="container container--wide">
+        <HomeDashboard />
+      </div>
+
+      {/* All sounds — live feed */}
+      <div className="container" id="all-sounds">
+        <div className="shelf__head">
+          <h2 className="shelf__title"><span>All sounds</span> <span className="live-dot" aria-label="Live">LIVE</span></h2>
         </div>
-        <div className="hero-header__tagline">Music. Beats. Remixes. Comedy. Podcasts. Anything audio.</div>
       </div>
 
       {/* Category chips */}

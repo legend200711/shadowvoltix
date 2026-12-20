@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { X, Plus, Check, ListMusic } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
-import { getPlaylists, createPlaylist, addTrackToPlaylist } from '../../utils/playlists'
+import { getPlaylists, createPlaylist, addTrackToPlaylist, isUserPlaylist } from '../../utils/playlists'
 import AuthModal from '../auth/AuthModal'
 
 export default function AddToPlaylistModal({ post, onClose }) {
@@ -14,7 +14,7 @@ export default function AddToPlaylistModal({ post, onClose }) {
 
   useEffect(() => {
     if (!user) return
-    getPlaylists(user.uid).then(r => setPlaylists(r.playlists)).catch(() => setPlaylists([]))
+    getPlaylists(user.uid).then(r => setPlaylists(r.playlists.filter(isUserPlaylist))).catch(() => setPlaylists([]))
   }, [user])
 
   // Saving playlists genuinely needs an account — guests get the sign-in modal.
@@ -25,7 +25,7 @@ export default function AddToPlaylistModal({ post, onClose }) {
     setBusy(true)
     try {
       const next = await addTrackToPlaylist(user.uid, pl.id, post.id)
-      setPlaylists(next)
+      setPlaylists(next.filter(isUserPlaylist))
       toast.success(`Added to "${pl.name}"`)
       onClose()
     } catch (e) {
@@ -41,7 +41,7 @@ export default function AddToPlaylistModal({ post, onClose }) {
       const list = await createPlaylist(user.uid, { name: newName })
       const created = list[list.length - 1]
       const next = await addTrackToPlaylist(user.uid, created.id, post.id)
-      setPlaylists(next)
+      setPlaylists(next.filter(isUserPlaylist))
       toast.success(`Created "${created.name}" and added the song`)
       onClose()
     } catch (err) {

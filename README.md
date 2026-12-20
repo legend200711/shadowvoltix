@@ -154,6 +154,10 @@ See [UPGRADE_NOTES.md](UPGRADE_NOTES.md) for the platform upgrade: what changed,
 | Guest listening — no account needed to browse, search or play | ✅ |
 | Shuffle / repeat / queue / buffering + error recovery / lock-screen controls | ✅ |
 | LOW-DATA MODE + reduced animations (Settings) | ✅ |
+| "Reaper Edition" storm theme (rain, lightning, hooded Reaper) with Atmosphere setting: Full / Lite / Still / Off | ✅ |
+| Desktop side rail + mobile menu: Albums, Artists, Playlists, Favorites, Music Library | ✅ |
+| Home dashboard: featured, trending, recently released / played, artists, albums, mixes | ✅ |
+| Favorites (account or device) + Recently played (device) | ✅ |
 | Custom DJ Player | ✅ |
 | Mini player bar | ✅ |
 | Like/unlike | ✅ |

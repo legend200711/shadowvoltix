@@ -9,6 +9,8 @@ import Avatar from '../ui/Avatar'
 import AuthModal from '../auth/AuthModal'
 import InstallModal from '../ui/InstallModal'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
+import NavDrawer from './NavDrawer'
+import { BrandMark, IconMenu } from '../theme/NavIcons'
 
 export default function TopBar({ title }) {
   const { user, profile, isOwner, signOut } = useAuth()
@@ -17,6 +19,7 @@ export default function TopBar({ title }) {
   const [showAuth, setShowAuth] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const [showInstall, setShowInstall] = useState(false)
+  const [showNav, setShowNav] = useState(false)
   const { isStandalone } = useInstallPrompt()
   const [unreadCount, setUnreadCount] = useState(0)
 
@@ -41,41 +44,27 @@ export default function TopBar({ title }) {
 
   return (
     <>
-      <header style={{
-        position: 'sticky', top: 0, zIndex: 300,
-        background: 'rgba(10,10,20,0.98)',
-        borderBottom: '1px solid var(--border)',
-        padding: '0.75rem 1rem',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-      }}>
-        {/* Brand */}
-        <Link to="/" style={{ textDecoration: 'none' }}>
-          <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.75rem', fontWeight: 900, letterSpacing: '0.12em', textTransform: 'uppercase', lineHeight: 1.1 }}>
-            <span className="glow-text">ShadowVoltix</span>
-            <span style={{ color: 'var(--text-secondary)', fontWeight: 400, display: 'block', fontSize: '0.55rem', letterSpacing: '0.2em' }}>
-              AUDIO PLATFORM
+      <header className="topbar">
+        <div className="topbar__left">
+          <button className="btn btn-icon btn-ghost topbar-icon topbar__menu" onClick={() => setShowNav(true)} aria-label="Open menu">
+            <IconMenu size={20} />
+          </button>
+          {/* Brand (the desktop rail shows its own) */}
+          <Link to="/" className="topbar__brand" aria-label="ShadowVoltix Audio home">
+            <BrandMark size={28} />
+            <span className="topbar__brand-text">
+              <span className="glow-text">ShadowVoltix</span>
+              <small>AUDIO PLATFORM</small>
             </span>
-          </div>
-        </Link>
+          </Link>
+          {title && <span className="topbar__title">{title}</span>}
+        </div>
 
         {/* Download App — hidden when already running as installed PWA */}
         {!isStandalone && (
           <button
             onClick={() => setShowInstall(true)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '0.35rem',
-              padding: '0.35rem 0.65rem',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border)',
-              background: 'rgba(0,170,255,0.07)',
-              color: 'var(--neon-blue)',
-              fontSize: '0.72rem',
-              fontFamily: 'var(--font-ui)',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-            }}
+            className="topbar__install"
             aria-label="Download App"
           >
             <Download size={12} />
@@ -85,7 +74,7 @@ export default function TopBar({ title }) {
         )}
 
         {/* Right side */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div className="topbar__right">
           {user && (
             <Link to="/notifications" className="btn btn-icon btn-ghost topbar-icon" aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'}>
               <Bell size={17} />
@@ -117,7 +106,7 @@ export default function TopBar({ title }) {
               {showMenu && (
                 <>
                   <div style={{ position: 'fixed', inset: 0, zIndex: 400 }} onClick={() => setShowMenu(false)} />
-                  <div style={{ position: 'absolute', right: 0, top: '110%', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.5rem', minWidth: 160, zIndex: 401, boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
+                  <div className="account-menu">
                     <div style={{ padding: '0.5rem', borderBottom: '1px solid var(--border)', marginBottom: '0.25rem' }}>
                       <div style={{ fontSize: '0.82rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.displayName}</div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</div>
@@ -164,6 +153,7 @@ export default function TopBar({ title }) {
 
       {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
       {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
+      {showNav && <NavDrawer onClose={() => setShowNav(false)} />}
     </>
   )
 }

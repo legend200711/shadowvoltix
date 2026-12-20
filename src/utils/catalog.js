@@ -74,6 +74,11 @@ async function recentPool(size) {
   return recentCache.items
 }
 
+/** Most recent public posts (shared 3-minute cache with search). */
+export function fetchRecentCatalog(size = 120) {
+  return recentPool(size)
+}
+
 function casings(q) {
   const lower = q.toLowerCase()
   const cap = lower.charAt(0).toUpperCase() + lower.slice(1)
