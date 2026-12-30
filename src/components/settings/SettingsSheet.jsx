@@ -1,8 +1,6 @@
-import { X, Gauge, Feather, SkipForward, History, Info } from 'lucide-react'
+import { X, Gauge, Feather, Info } from 'lucide-react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { useUI } from '../../contexts/UIContext'
-import { useToast } from '../../contexts/ToastContext'
-import { clearRecentlyPlayed } from '../../utils/recentlyPlayed'
 
 /* global __SHADOWVOLTIX_VERSION__ */
 const VERSION = typeof __SHADOWVOLTIX_VERSION__ !== 'undefined' ? __SHADOWVOLTIX_VERSION__ : 'dev'
@@ -17,9 +15,8 @@ function Toggle({ id, checked, onChange, label }) {
 }
 
 export default function SettingsSheet() {
-  const { lowData, liteMode, autoAdvance, setSetting, resetSetting, isExplicit, device } = useSettings()
+  const { lowData, liteMode, setSetting, resetSetting, isExplicit, device } = useSettings()
   const { closeSettings } = useUI()
-  const toast = useToast()
 
   const autoLowData = !isExplicit('lowData')
   const autoLite = !isExplicit('liteMode')
@@ -39,8 +36,8 @@ export default function SettingsSheet() {
             <div className="setting__text">
               <div className="setting__label">Low-Data Mode</div>
               <p className="setting__desc">
-                Hides artwork in lists, turns off animations, never preloads audio and makes fewer requests.
-                Playback quality is not reduced.
+                Hides artwork, turns off animations and makes fewer requests.
+                The radio’s sound quality is not reduced.
               </p>
               {autoLowData && lowDataReason && <p className="setting__auto">On automatically — {lowDataReason}.</p>}
               {!autoLowData && <button className="link-btn" onClick={() => resetSetting('lowData')}>Follow my device instead</button>}
@@ -52,36 +49,18 @@ export default function SettingsSheet() {
             <Feather size={18} className="setting__icon" />
             <div className="setting__text">
               <div className="setting__label">Lite visuals</div>
-              <p className="setting__desc">Removes blur, glow and decorative motion. Smoother on older phones and computers.</p>
+              <p className="setting__desc">Removes glow, the level meters and other decorative motion. Smoother on older phones and computers.</p>
               {autoLite && liteReason && <p className="setting__auto">On automatically — {liteReason}.</p>}
               {!autoLite && <button className="link-btn" onClick={() => resetSetting('liteMode')}>Follow my device instead</button>}
             </div>
             <Toggle id="set-lite" checked={liteMode} onChange={v => setSetting('liteMode', v)} label="Lite visuals" />
           </div>
 
-          <div className="setting">
-            <SkipForward size={18} className="setting__icon" />
-            <div className="setting__text">
-              <div className="setting__label">Autoplay next song</div>
-              <p className="setting__desc">Keep playing the next song in the queue when one ends.</p>
-            </div>
-            <Toggle id="set-autoadvance" checked={autoAdvance} onChange={v => setSetting('autoAdvance', v)} label="Autoplay next song" />
-          </div>
-
-          <div className="setting">
-            <History size={18} className="setting__icon" />
-            <div className="setting__text">
-              <div className="setting__label">Recently played</div>
-              <p className="setting__desc">Your listening history is stored on this device only.</p>
-            </div>
-            <button className="btn btn-ghost btn-sm" onClick={() => { clearRecentlyPlayed(); toast.info('History cleared.') }}>Clear</button>
-          </div>
-
           <div className="setting setting--info">
             <Info size={18} className="setting__icon" />
             <div className="setting__text">
               <div className="setting__label">About</div>
-              <p className="setting__desc">ShadowVoltix Audio · version {VERSION}</p>
+              <p className="setting__desc">ShadowVoltix FM · version {VERSION}</p>
             </div>
           </div>
         </div>

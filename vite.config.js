@@ -59,9 +59,9 @@ export default defineConfig({
       // ── Web App Manifest ────────────────────────────────────────────────────
       manifest: {
         id: `${BASE}`,
-        name: 'ShadowVoltix Audio',
+        name: 'ShadowVoltix FM',
         short_name: 'ShadowVoltix',
-        description: 'Stream music, albums and DJ mixes from independent artists — free to listen, no account needed. Creators can upload whole albums.',
+        description: 'Live independent music radio — tune in free, no account needed. Artists can submit their music to be played on air.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
         // Window Controls Overlay gives a native desktop title-bar feel.
@@ -74,28 +74,21 @@ export default defineConfig({
         scope: BASE,
         lang: 'en',
         dir: 'ltr',
-        categories: ['music', 'entertainment', 'social'],
+        categories: ['music', 'entertainment'],
         // App shortcuts — appear on long-press of the home screen / taskbar icon
         shortcuts: [
           {
-            name: 'Discover',
-            short_name: 'Discover',
-            description: 'Browse all sounds',
-            url: `${BASE}#/discover?utm_source=pwa_shortcut`,
+            name: 'Listen live',
+            short_name: 'Listen',
+            description: 'Tune in to the station',
+            url: `${BASE}?utm_source=pwa_shortcut`,
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
           {
-            name: 'Upload Studio',
-            short_name: 'Upload',
-            description: 'Upload songs or a whole album',
+            name: 'Submit music',
+            short_name: 'Submit',
+            description: 'Send your songs to the station',
             url: `${BASE}?utm_source=pwa_shortcut&action=upload`,
-            icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
-          },
-          {
-            name: 'Your Library',
-            short_name: 'Library',
-            description: 'Playlists, queue and recently played',
-            url: `${BASE}#/library?utm_source=pwa_shortcut`,
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
         ],
@@ -141,9 +134,9 @@ export default defineConfig({
         // Strip the utm_source param so precache lookups work for both
         // /music/?utm_source=pwa and plain /music/ navigation requests.
         dontCacheBustURLsMatching: /\.\w{8}\./,
-        // Owner-only / creator-only screens are fetched on demand instead of
-        // being downloaded by every visitor's service worker.
-        globIgnores: ['**/AdminPage-*.js', '**/StudioPage-*.js', '**/engine-*.js', '**/AlbumEditModal-*.js'],
+        // Owner-only / submitter-only screens are fetched on demand instead of
+        // being downloaded by every listener's service worker.
+        globIgnores: ['**/AdminPage-*.js', '**/StudioPage-*.js', '**/engine-*.js', '**/RadioAdmin-*.js', '**/stationAdmin-*.js'],
       },
 
       // ── Dev options ─────────────────────────────────────────────────────────

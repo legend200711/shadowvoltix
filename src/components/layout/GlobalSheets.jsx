@@ -1,20 +1,17 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
-import { useLocation } from 'react-router-dom'
-import { useAuth } from '../../contexts/AuthContext'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useUI, useUIState } from '../../contexts/UIContext'
 import AuthModal from '../auth/AuthModal'
 
 // Rarely opened sheets are split into their own small chunks.
-const QueueSheet = lazy(() => import('../audio/QueueSheet'))
 const SettingsSheet = lazy(() => import('../settings/SettingsSheet'))
-const AddToPlaylistModal = lazy(() => import('../playlists/AddToPlaylistModal'))
 
 /** Renders the app-wide sheets requested through UIContext. */
 export default function GlobalSheets() {
-  const { auth, playlistTracks, queueOpen, settingsOpen } = useUIState()
-  const { closeAuth, closeAddToPlaylist, closeQueue, closeSettings } = useUI()
-  const { user } = useAuth()
+  const { auth, settingsOpen } = useUIState()
+  const { closeAuth, closeSettings } = useUI()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const lastPath = useRef(pathname)
 
   // Moving to another page (a link inside a sheet, Back, a shared link…)
@@ -22,33 +19,35 @@ export default function GlobalSheets() {
   useEffect(() => {
     if (lastPath.current === pathname) return
     lastPath.current = pathname
-    closeAuth(); closeAddToPlaylist(); closeQueue(); closeSettings()
-  }, [pathname, closeAuth, closeAddToPlaylist, closeQueue, closeSettings])
-
-  // Close the add-to-playlist sheet if the user signs out while it is open.
-  useEffect(() => { if (!user && playlistTracks) closeAddToPlaylist() }, [user, playlistTracks, closeAddToPlaylist])
+    closeAuth(); closeSettings()
+  }, [pathname, closeAuth, closeSettings])
 
   // Escape closes the top-most sheet (keyboard users / desktop).
   useEffect(() => {
-    if (!auth && !playlistTracks && !queueOpen && !settingsOpen) return undefined
+    if (!auth && !settingsOpen) return undefined
     const onKey = e => {
       if (e.key !== 'Escape') return
       if (auth) closeAuth()
-      else if (playlistTracks) closeAddToPlaylist()
-      else if (queueOpen) closeQueue()
       else if (settingsOpen) closeSettings()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [auth, playlistTracks, queueOpen, settingsOpen, closeAuth, closeAddToPlaylist, closeQueue, closeSettings])
+  }, [auth, settingsOpen, closeAuth, closeSettings])
 
+  const next = auth && auth.next
   return (
     <>
-      {auth && <AuthModal message={auth.message} onClose={closeAuth} />}
+      {auth && (
+        <AuthModal
+          key={auth.mode}
+          message={auth.message}
+          initialMode={auth.mode}
+          onClose={closeAuth}
+          onSuccess={next ? () => { if (next !== pathname) navigate(next) } : undefined}
+        />
+      )}
       <Suspense fallback={null}>
-        {queueOpen && <QueueSheet />}
         {settingsOpen && <SettingsSheet />}
-        {playlistTracks && user && <AddToPlaylistModal />}
       </Suspense>
     </>
   )

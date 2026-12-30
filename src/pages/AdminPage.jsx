@@ -13,17 +13,20 @@ import {
   Search, Flag, Users, BarChart2, FileText,
   CheckCircle, XCircle, AlertTriangle, Clock,
   ChevronDown, ChevronUp, MessageSquare, Settings,
-  RefreshCw, Globe, Zap
+  RefreshCw, Globe, Zap, Radio
 } from 'lucide-react'
 import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import Avatar from '../components/common/Avatar'
 import { deleteAudioPost } from '../utils/deleteAudioPost'
 import { getArtistName } from '../utils/tracks'
+import RadioAdmin from '../components/admin/RadioAdmin'
+import { forgetPost, keepOffAir } from '../radio/stationAdmin'
 
 const OWNER_EMAIL = 'christijerina46@gmail.com'
 
 const TABS = [
+  { id: 'radio',     label: 'Radio',       icon: Radio },
   { id: 'dashboard', label: 'Overview',    icon: BarChart2 },
   { id: 'reports',   label: 'Reports',     icon: Flag },
   { id: 'audio',     label: 'Audio',       icon: Music },
@@ -64,7 +67,7 @@ export default function AdminPage() {
   const toast = useToast()
   const navigate = useNavigate()
 
-  const [activeTab, setActiveTab] = useState('dashboard')
+  const [activeTab, setActiveTab] = useState('radio')
   const [stats, setStats]         = useState({ users: 0, newUsers7d: 0, audio: 0, recentAudio7d: 0, pendingReports: 0, hiddenAudio: 0, resolvedReports: 0, totalReports: 0, moderationActions: 0 })
   const [audioPosts, setAudioPosts] = useState([])
   const [reports, setReports]       = useState([])
@@ -192,6 +195,8 @@ export default function AdminPage() {
       setDeletingPost(false)
       return
     }
+    // A deleted song can't stay on the radio.
+    await forgetPost(confirmDeletePost.id).catch(err => console.warn('[Admin] station cleanup failed', err && err.code))
     try {
       await logAction('delete_audio', confirmDeletePost.id, `Deleted by admin: ${confirmDeletePost.title}`)
     } catch { /* logging is best effort */ }
@@ -203,6 +208,8 @@ export default function AdminPage() {
   async function hideAudio(post, hidden) {
     try {
       await updateDoc(doc(db, 'audioPosts', post.id), { hidden })
+      // Hidden by moderation → off the air (and out of the review queue).
+      if (hidden) await keepOffAir(post).catch(err => console.warn('[Admin] station update failed', err && err.code))
       await logAction(hidden ? 'hide_audio' : 'restore_audio', post.id, post.title)
       toast.success(hidden ? 'Audio hidden.' : 'Audio restored.')
     } catch { toast.error('Failed to update.') }
@@ -343,6 +350,8 @@ export default function AdminPage() {
         </div>
 
         {/* ══════════ OVERVIEW TAB ══════════ */}
+        {activeTab === 'radio' && <RadioAdmin />}
+
         {activeTab === 'dashboard' && (
           <div>
             {/* Stat grid */}

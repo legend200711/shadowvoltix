@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState } from 'react'
 
-// App-wide sheets/modals (sign-in prompt, add-to-playlist, queue, settings).
+// App-wide sheets/modals (sign-in prompt, settings).
 // Actions and state live in separate contexts so that components which only
 // OPEN a sheet never re-render when one opens or closes.
 
@@ -8,23 +8,22 @@ const UIActionsContext = createContext(null)
 const UIStateContext = createContext(null)
 
 export function UIProvider({ children }) {
-  const [auth, setAuth] = useState(null)               // { message } | null
-  const [playlistTracks, setPlaylistTracks] = useState(null) // track[] | null
-  const [queueOpen, setQueueOpen] = useState(false)
+  const [auth, setAuth] = useState(null) // { message, mode, next } | null
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const actions = useMemo(() => ({
-    openAuth: (message = '') => setAuth({ message }),
+    /** options: { mode: 'signin' | 'signup', next: path to open after signing in } */
+    openAuth: (message = '', options = {}) => setAuth({
+      message,
+      mode: options.mode === 'signup' ? 'signup' : 'signin',
+      next: typeof options.next === 'string' ? options.next : '',
+    }),
     closeAuth: () => setAuth(null),
-    openAddToPlaylist: tracks => setPlaylistTracks((Array.isArray(tracks) ? tracks : [tracks]).filter(Boolean)),
-    closeAddToPlaylist: () => setPlaylistTracks(null),
-    openQueue: () => setQueueOpen(true),
-    closeQueue: () => setQueueOpen(false),
     openSettings: () => setSettingsOpen(true),
     closeSettings: () => setSettingsOpen(false),
   }), [])
 
-  const state = useMemo(() => ({ auth, playlistTracks, queueOpen, settingsOpen }), [auth, playlistTracks, queueOpen, settingsOpen])
+  const state = useMemo(() => ({ auth, settingsOpen }), [auth, settingsOpen])
 
   return (
     <UIActionsContext.Provider value={actions}>
@@ -34,8 +33,7 @@ export function UIProvider({ children }) {
 }
 
 const NOOP_ACTIONS = {
-  openAuth: () => {}, closeAuth: () => {}, openAddToPlaylist: () => {}, closeAddToPlaylist: () => {},
-  openQueue: () => {}, closeQueue: () => {}, openSettings: () => {}, closeSettings: () => {},
+  openAuth: () => {}, closeAuth: () => {}, openSettings: () => {}, closeSettings: () => {},
 }
 
 export function useUI() {
@@ -43,5 +41,5 @@ export function useUI() {
 }
 
 export function useUIState() {
-  return useContext(UIStateContext) || { auth: null, playlistTracks: null, queueOpen: false, settingsOpen: false }
+  return useContext(UIStateContext) || { auth: null, settingsOpen: false }
 }

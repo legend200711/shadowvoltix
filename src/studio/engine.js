@@ -202,7 +202,10 @@ export function buildPostData({ item, albumInfo, user, profile, trackCover }) {
     commentCount: 0,
     playCount: 0,
     createdAt: serverTimestamp(),
-    hidden: false,
+    // Radio submissions start hidden; the station admin decides what airs
+    // (the on-air list itself lives in the admin-written station document).
+    hidden: true,
+    radioReview: 'pending',
     r2AudioKey: item.r2AudioKey,
     r2CoverKey: trackCover ? trackCover.key : null,
     storageProvider: 'r2',

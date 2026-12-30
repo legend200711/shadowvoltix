@@ -1,9 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import {
   CloudUpload, FolderOpen, Music2, Disc3, X, RotateCcw, ChevronUp, ChevronDown, CircleCheck,
-  TriangleAlert, LoaderCircle, ImagePlus, Trash2, Send, ShieldCheck, Info, ExternalLink, Clock, Ban,
-  LogIn, Lock, Plus,
+  TriangleAlert, LoaderCircle, ImagePlus, Trash2, Send, ShieldCheck, Info, Clock, Ban,
+  LogIn, Lock, Plus, ListMusic,
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
@@ -21,9 +21,11 @@ import { fetchCreatorPosts } from '../services/catalog'
 import { groupAlbums, formatReleaseDate } from '../utils/tracks'
 import Artwork from '../components/common/Artwork'
 import ConfirmModal from '../components/ui/ConfirmModal'
+import MySubmissions from '../components/radio/MySubmissions'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Upload Studio — upload one song, many singles or a whole album at once.
+// Submit music — send one song, many singles or a whole album to the station.
+// Everything submitted waits for the station admin's approval before it airs.
 // Limits shown here are the REAL limits of the existing upload Worker
 // (50 MB per audio file, 5 MB per image). There is no length limit.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -101,12 +103,12 @@ function filesFromDrop(dataTransfer) {
 function statusText(it) {
   switch (it.status) {
     case 'reading': return 'Reading file…'
-    case 'queued': return it.publishWhenReady ? 'Waiting to upload · will publish automatically' : 'Waiting to upload'
-    case 'uploading': return `Uploading ${Math.round((it.progress || 0) * 100)}%${it.publishWhenReady ? ' · will publish automatically' : ''}`
-    case 'uploaded': return 'Uploaded — ready to publish'
-    case 'publishing': return 'Publishing…'
-    case 'published': return 'Published'
-    case 'publish-failed': return 'Publishing failed'
+    case 'queued': return it.publishWhenReady ? 'Waiting to upload · will be submitted automatically' : 'Waiting to upload'
+    case 'uploading': return `Uploading ${Math.round((it.progress || 0) * 100)}%${it.publishWhenReady ? ' · will be submitted automatically' : ''}`
+    case 'uploaded': return 'Uploaded — ready to submit'
+    case 'publishing': return 'Submitting…'
+    case 'published': return 'Submitted — waiting for review'
+    case 'publish-failed': return 'Submitting failed'
     case 'failed': return 'Upload failed'
     case 'cancelled': return 'Cancelled'
     case 'invalid': return 'Can’t be uploaded'
@@ -218,7 +220,7 @@ const StudioItem = memo(function StudioItem({
               className="btn btn-icon btn-ghost btn-sm"
               onClick={() => onRemove(item.id)}
               aria-label={item.status === 'published' ? 'Hide from this list' : 'Remove'}
-              title={item.status === 'published' ? 'Hide from this list (the song stays published)' : 'Remove'}
+              title={item.status === 'published' ? 'Hide from this list (the song stays submitted)' : 'Remove'}
             >
               <X size={16} />
             </button>
@@ -327,18 +329,15 @@ const StudioItem = memo(function StudioItem({
       )}
 
       <div className="studio-item__foot">
-        {item.status === 'published' && item.publishedId && (
-          <Link to={`/play/${item.publishedId}`} className="btn btn-ghost btn-sm"><ExternalLink size={14} /> Open song</Link>
-        )}
         {(item.status === 'uploaded' || item.status === 'publish-failed') && (
           <button type="button" className="btn btn-secondary btn-sm" onClick={() => onPublish([item.id])}>
-            <Send size={14} /> {item.status === 'publish-failed' ? 'Try publishing again' : 'Publish this song'}
+            <Send size={14} /> {item.status === 'publish-failed' ? 'Try submitting again' : 'Submit this song'}
           </button>
         )}
         {active && (
           item.publishWhenReady
-            ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAutoPublish(item.id, false)}>Don’t publish automatically</button>
-            : <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPublish([item.id])}><Send size={14} /> Publish when uploaded</button>
+            ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => onAutoPublish(item.id, false)}>Don’t submit automatically</button>
+            : <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPublish([item.id])}><Send size={14} /> Submit when uploaded</button>
         )}
       </div>
     </li>
@@ -409,7 +408,7 @@ function AlbumPanel({ album, setAlbum, applyAlbumArtist, showErrors, locked, ord
     <section className="panel studio-album" aria-labelledby="studio-album-title">
       <div className="panel__head">
         <h2 className="panel__title" id="studio-album-title"><Disc3 size={18} aria-hidden="true" /> Album details</h2>
-        {locked && <span className="badge"><Lock size={12} aria-hidden="true" /> Locked after publishing</span>}
+        {locked && <span className="badge"><Lock size={12} aria-hidden="true" /> Locked after submitting</span>}
       </div>
 
       <div className="segmented" role="group" aria-label="Album">
@@ -431,7 +430,7 @@ function AlbumPanel({ album, setAlbum, applyAlbumArtist, showErrors, locked, ord
         <div className="studio-album__existing">
           {loadingAlbums && <p className="text-muted"><LoaderCircle size={14} className="spin" aria-hidden="true" /> Loading your albums…</p>}
           {albumsError && <p className="field-error">{albumsError} <button type="button" className="link-btn" onClick={loadAlbums}>Retry</button></p>}
-          {albums && !albums.length && <p className="text-muted">You haven’t published an album yet — create a new one above.</p>}
+          {albums && !albums.length && <p className="text-muted">You haven’t submitted an album yet — create a new one above.</p>}
           {albums && albums.length > 0 && (
             <div className="form-group">
               <label className="form-label" htmlFor="studio-existing">Your albums</label>
@@ -533,7 +532,7 @@ function AlbumPanel({ album, setAlbum, applyAlbumArtist, showErrors, locked, ord
           value={album.startNumber} disabled={orderLocked}
           onChange={e => setAlbum({ startNumber: Math.max(1, Math.min(999, parseInt(e.target.value, 10) || 1)) })}
         />
-        {orderLocked && <p className="field-hint">Track numbers are fixed once publishing starts. You can reorder later from the album page.</p>}
+        {orderLocked && <p className="field-hint">Track numbers are fixed once submitting starts.</p>}
       </div>
     </section>
   )
@@ -557,13 +556,20 @@ export default function StudioPage() {
 
   const { items, mode, album, rightsConfirmed, publishing } = studio
 
-  // /studio?mode=album preselects album mode (e.g. from an artist page).
+  // /submit?mode=album preselects album mode.
   useEffect(() => {
     const m = params.get('mode')
     if ((m === 'album' || m === 'singles') && !items.length) studio.setMode(m)
     if (m) { params.delete('mode'); setParams(params, { replace: true }) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const view = params.get('view') === 'mine' ? 'mine' : 'submit'
+  const setView = v => {
+    const next = new URLSearchParams(params)
+    if (v === 'mine') next.set('view', 'mine'); else next.delete('view')
+    setParams(next, { replace: true })
+  }
 
   const anyPublished = items.some(it => it.status === 'published' || it.status === 'publishing')
   const orderLocked = items.some(it => it.albumTrackNo)
@@ -640,7 +646,7 @@ export default function StudioPage() {
 
   const attemptPublish = useCallback(async ids => {
     const targets = ids.map(id => items.find(x => x.id === id)).filter(it => it && PUBLISHABLE.includes(it.status))
-    if (!targets.length) { toast.info('Nothing to publish yet.'); return }
+    if (!targets.length) { toast.info('Nothing to submit yet.'); return }
     const badTracks = targets.filter(it => Object.keys(validateItemMeta(it.meta, mode)).length > 0)
     const albumBad = mode === 'album' && Object.keys(validateAlbum(album)).length > 0
     if (badTracks.length || albumBad || !rightsConfirmed) {
@@ -649,8 +655,8 @@ export default function StudioPage() {
       const parts = []
       if (albumBad) parts.push('complete the album details')
       if (badTracks.length) parts.push(`fix ${badTracks.length} song${badTracks.length === 1 ? '' : 's'} (title and artist are required)`)
-      if (!rightsConfirmed) parts.push('confirm you have the rights to publish')
-      toast.error(`Before publishing: ${parts.join(', ')}.`)
+      if (!rightsConfirmed) parts.push('confirm you have the rights to these songs')
+      toast.error(`Before submitting: ${parts.join(', ')}.`)
       if (!rightsConfirmed && !badTracks.length && !albumBad) {
         const box = document.getElementById('studio-rights')
         if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -661,8 +667,8 @@ export default function StudioPage() {
     }
     const waiting = targets.filter(it => ACTIVE.includes(it.status)).length
     const count = await studio.publish(targets.map(t => t.id))
-    if (count) toast.success(`Published ${count} song${count === 1 ? '' : 's'}.`)
-    if (waiting) toast.info(`${waiting} song${waiting === 1 ? '' : 's'} will publish automatically when the upload finishes.`)
+    if (count) toast.success(`Submitted ${count} song${count === 1 ? '' : 's'} — the station will review ${count === 1 ? 'it' : 'them'}.`)
+    if (waiting) toast.info(`${waiting} song${waiting === 1 ? '' : 's'} will be submitted automatically when the upload finishes.`)
   }, [items, mode, album, rightsConfirmed, studio, toast])
 
   const publishAll = () => attemptPublish(items.filter(it => PUBLISHABLE.includes(it.status)).map(it => it.id))
@@ -684,9 +690,12 @@ export default function StudioPage() {
       <div className="page studio">
         <div className="empty-state">
           <CloudUpload size={40} className="text-accent" aria-hidden="true" />
-          <h1 className="empty-state__title">Upload Studio</h1>
-          <p className="text-muted">Listening is free for everyone. To upload your own music, sign in or create a free creator account.</p>
-          <button type="button" className="btn btn-primary" onClick={() => openAuth('Sign in to upload your music.')}><LogIn size={16} /> Sign in to upload</button>
+          <h1 className="empty-state__title">Submit your music</h1>
+          <p className="text-muted">Want your songs on ShadowVoltix FM? Create a free account and send them in — the station reviews every submission. Listening never needs an account.</p>
+          <div className="empty-state__actions">
+            <button type="button" className="btn btn-primary" onClick={() => openAuth('Create an account to submit your music.', { mode: 'signup' })}><CloudUpload size={16} /> Create an account</button>
+            <button type="button" className="btn btn-secondary" onClick={() => openAuth('Sign in to submit your music.')}><LogIn size={16} /> Sign in</button>
+          </div>
         </div>
       </div>
     )
@@ -697,8 +706,8 @@ export default function StudioPage() {
       <div className="page studio">
         <div className="empty-state">
           <Ban size={40} className="text-danger" aria-hidden="true" />
-          <h1 className="empty-state__title">Uploads unavailable</h1>
-          <p className="text-muted">This account has been disabled by a moderator, so it can’t publish new songs. Contact the site owner if you think this is a mistake.</p>
+          <h1 className="empty-state__title">Submissions unavailable</h1>
+          <p className="text-muted">This account has been disabled by a moderator, so it can’t submit new songs. Contact the station if you think this is a mistake.</p>
         </div>
       </div>
     )
@@ -707,30 +716,41 @@ export default function StudioPage() {
   const allDone = items.length > 0 && totals.published > 0 && totals.ready === 0 && totals.failed === 0
   const pct = totals.total ? Math.round((totals.sent / totals.total) * 100) : 0
   const publishLabel = mode === 'album'
-    ? (album.existing ? `Add ${totals.ready} track${totals.ready === 1 ? '' : 's'} to album` : `Publish album (${totals.ready} track${totals.ready === 1 ? '' : 's'})`)
-    : `Publish ${totals.ready === 1 ? 'song' : `all ${totals.ready} songs`}`
-  const publishedAlbumItem = items.find(it => it.status === 'published' && it.publishedData && it.publishedData.albumId)
+    ? (album.existing ? `Add ${totals.ready} track${totals.ready === 1 ? '' : 's'} to album` : `Submit album (${totals.ready} track${totals.ready === 1 ? '' : 's'})`)
+    : `Submit ${totals.ready === 1 ? 'song' : `all ${totals.ready} songs`} for review`
 
   return (
     <div className="page studio">
       <header className="page-header studio__header">
         <div>
-          <h1 className="page-title">Upload Studio</h1>
+          <h1 className="page-title">Submit music</h1>
           <p className="page-subtitle">
-            Upload one song, a batch of singles or a whole album. {SUPPORTED_AUDIO_LABEL}. Up to {formatBytes(MAX_AUDIO_BYTES)} per file (upload server limit) — no length limit.
+            Send one song, a batch of singles or a whole album to ShadowVoltix FM. Every song is reviewed by the station before it goes on air.
+            {' '}{SUPPORTED_AUDIO_LABEL}. Up to {formatBytes(MAX_AUDIO_BYTES)} per file (upload server limit) — no length limit.
           </p>
         </div>
-        {items.length > 0 && (
+        {view === 'submit' && items.length > 0 && (
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => (totals.ready > 0 ? setConfirmReset(true) : doReset())}
             disabled={publishing}
           >
-            <Trash2 size={14} /> {allDone ? 'Start a new upload' : 'Start over'}
+            <Trash2 size={14} /> {allDone ? 'Start a new submission' : 'Start over'}
           </button>
         )}
       </header>
+
+      <div className="segmented studio__view" role="tablist" aria-label="Submit or review your songs">
+        <button type="button" role="tab" aria-selected={view === 'submit'} className={`segmented__btn${view === 'submit' ? ' is-active' : ''}`} onClick={() => setView('submit')}>
+          <CloudUpload size={15} aria-hidden="true" /> Submit
+        </button>
+        <button type="button" role="tab" aria-selected={view === 'mine'} className={`segmented__btn${view === 'mine' ? ' is-active' : ''}`} onClick={() => setView('mine')}>
+          <ListMusic size={15} aria-hidden="true" /> My submissions
+        </button>
+      </div>
+
+      {view === 'mine' ? <MySubmissions /> : (<>
 
       <div className="segmented studio__mode" role="group" aria-label="Upload type">
         <button type="button" className={`segmented__btn${mode === 'singles' ? ' is-active' : ''}`} onClick={() => studio.setMode('singles')} disabled={anyPublished} aria-pressed={mode === 'singles'}>
@@ -801,7 +821,7 @@ export default function StudioPage() {
           <div className="studio-overall__bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <div className="studio-overall__fill" style={{ width: `${pct}%` }} />
           </div>
-          {totals.active > 0 && <p className="field-hint">Uploads keep going while you browse the app. Keep this tab open until everything is published.</p>}
+          {totals.active > 0 && <p className="field-hint">Uploads keep going while you listen to the radio. Keep this tab open until everything is submitted.</p>}
         </section>
       )}
 
@@ -838,14 +858,14 @@ export default function StudioPage() {
             <span>
               <ShieldCheck size={15} className="text-accent" aria-hidden="true" />{' '}
               I confirm that I own or control the rights to these recordings, their artwork and lyrics (or have permission from
-              the rights holders), and that publishing them on ShadowVoltix does not infringe anyone’s copyright or other rights.
+              the rights holders), and that playing them on ShadowVoltix FM does not infringe anyone’s copyright or other rights.
             </span>
           </label>
           <div className="studio-publish__actions">
             <button type="button" className="btn btn-primary" onClick={publishAll} disabled={publishing}>
               {publishing ? <LoaderCircle size={16} className="spin" /> : <Send size={16} />} {publishLabel}
             </button>
-            {totals.active > 0 && <span className="field-hint">Songs still uploading will publish as soon as they finish.</span>}
+            {totals.active > 0 && <span className="field-hint">Songs still uploading will be submitted as soon as they finish.</span>}
           </div>
         </section>
       )}
@@ -854,14 +874,11 @@ export default function StudioPage() {
         <section className="panel studio-done">
           <CircleCheck size={28} className="text-success" aria-hidden="true" />
           <div>
-            <h2 className="panel__title">Published {totals.published} song{totals.published === 1 ? '' : 's'}</h2>
-            <p className="text-muted">Your music is live. Anyone can listen — no account needed.</p>
+            <h2 className="panel__title">Submitted {totals.published} song{totals.published === 1 ? '' : 's'} for review</h2>
+            <p className="text-muted">The station reviews every submission. You’ll get a message under “My submissions” when a song goes on air.</p>
             <div className="studio-done__actions">
-              {publishedAlbumItem && (
-                <Link className="btn btn-secondary btn-sm" to={`/album/${publishedAlbumItem.publishedData.albumId}`}><Disc3 size={14} /> View album</Link>
-              )}
-              <Link className="btn btn-secondary btn-sm" to={`/artist/${user.uid}`}>View your artist page</Link>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={doReset}><Plus size={14} /> Upload more</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setView('mine')}><ListMusic size={14} /> See my submissions</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={doReset}><Plus size={14} /> Submit more</button>
             </div>
           </div>
         </section>
@@ -869,7 +886,7 @@ export default function StudioPage() {
 
       {!items.length && (
         <ul className="studio-tips">
-          <li><CircleCheck size={14} className="text-success" aria-hidden="true" /> Title and artist are filled in from your files’ tags when available — check them before publishing.</li>
+          <li><CircleCheck size={14} className="text-success" aria-hidden="true" /> Title and artist are filled in from your files’ tags when available — check them before submitting. They’re shown on the radio’s display.</li>
           <li><CircleCheck size={14} className="text-success" aria-hidden="true" /> Album mode shares one artwork, artist and release date across all tracks, in the order you choose.</li>
           <li><CircleCheck size={14} className="text-success" aria-hidden="true" /> Each file uploads separately, so one failure never stops the rest — retry or cancel any file.</li>
         </ul>
@@ -878,11 +895,12 @@ export default function StudioPage() {
       <datalist id="studio-genres">
         {GENRE_SUGGESTIONS.map(g => <option key={g} value={g} />)}
       </datalist>
+      </>)}
 
       {confirmReset && (
         <ConfirmModal
           title="Start over?"
-          message={`${totals.ready} song${totals.ready === 1 ? ' hasn’t' : 's haven’t'} been published yet. Starting over cancels them and removes their uploaded files. Published songs are not affected.`}
+          message={`${totals.ready} song${totals.ready === 1 ? ' hasn’t' : 's haven’t'} been submitted yet. Starting over cancels them and removes their uploaded files. Songs already submitted are not affected.`}
           confirmLabel="Start over"
           onConfirm={doReset}
           onCancel={() => setConfirmReset(false)}

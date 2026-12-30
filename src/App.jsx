@@ -1,21 +1,16 @@
 import { Suspense, lazy, useEffect } from 'react'
-import { HashRouter as BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { HashRouter as BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
-import { PlayerProvider } from './contexts/PlayerContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { SettingsProvider } from './contexts/SettingsContext'
 import { UIProvider } from './contexts/UIContext'
 import { NotificationsProvider } from './contexts/NotificationsContext'
-import { PlaylistsProvider } from './contexts/PlaylistsContext'
 import { StudioProvider } from './contexts/StudioContext'
-import HomePage from './pages/HomePage'
-import DiscoverPage from './pages/DiscoverPage'
-import PlayerPage from './pages/PlayerPage'
+import { RadioProvider } from './contexts/RadioContext'
+import RadioPage from './pages/RadioPage'
 import TopBar from './components/layout/TopBar'
-import BottomNav from './components/layout/BottomNav'
 import GlobalSheets from './components/layout/GlobalSheets'
-import MiniPlayer from './components/audio/MiniPlayer'
-import AudioEngine from './components/audio/AudioEngine'
+import OnAirBar from './components/radio/OnAirBar'
 import ErrorBoundary from './components/common/ErrorBoundary'
 import OfflineBanner from './components/common/OfflineBanner'
 import DiagPanel from './components/ui/DiagPanel'
@@ -24,12 +19,7 @@ import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
 
-// Pages that most visitors never open are downloaded on demand.
-const ArtistPage = lazy(() => import('./pages/ArtistPage'))
-const AlbumPage = lazy(() => import('./pages/AlbumPage'))
-const LibraryPage = lazy(() => import('./pages/LibraryPage'))
-const PlaylistPage = lazy(() => import('./pages/PlaylistPage'))
-const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+// Submitting and the station admin are downloaded only when opened.
 const StudioPage = lazy(() => import('./pages/StudioPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
 
@@ -80,21 +70,8 @@ function AdminRoute() {
   return <AdminPage />
 }
 
-/** /profile → your own artist page (or home for guests, as before). */
-function MyProfileRedirect() {
-  const { user, loading } = useAuth()
-  if (loading) return <PageFallback />
-  return <Navigate to={user ? `/artist/${user.uid}` : '/'} replace />
-}
-
-/** Old /profile/:uid links keep working. */
-function LegacyProfileRedirect() {
-  const { uid } = useParams()
-  return <Navigate to={`/artist/${uid}`} replace />
-}
-
-// Listening never waits for sign-in: pages render straight away and only the
-// parts that need an account (upload, comments, saving playlists) check auth.
+// Listening never waits for sign-in: the radio plays straight away and only
+// submitting music needs an account.
 function AppShell() {
   // Global hard update — silently watches Firestore for a new requiredVersion
   useAppVersion()
@@ -105,7 +82,7 @@ function AppShell() {
     if (typeof window.__svHideSplash === 'function') window.__svHideSplash()
   }, [])
 
-  // PWA shortcut "Upload Studio" opens …/?action=upload
+  // PWA shortcut "Submit music" opens …/?action=upload
   useEffect(() => {
     try {
       const sp = new URLSearchParams(window.location.search)
@@ -113,47 +90,37 @@ function AppShell() {
         sp.delete('action')
         const q = sp.toString()
         window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash)
-        navigate('/studio', { replace: true })
+        navigate('/submit', { replace: true })
       }
     } catch { /* ignore */ }
   }, [navigate])
 
-  // New page → start at the top (the player page scrolls to #comments itself).
+  // New page → start at the top.
   useEffect(() => {
     try { window.scrollTo(0, 0) } catch { /* ignore */ }
   }, [location.pathname])
 
   return (
     <>
-      <AudioEngine />
       <OfflineBanner />
       <TopBar />
       <main id="main" className="app-main">
         <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<PageFallback />}>
             <Routes>
-              <Route path="/"                               element={<HomePage />} />
-              <Route path="/discover"                       element={<DiscoverPage />} />
-              <Route path="/search"                         element={<Navigate to="/discover?focus=search" replace />} />
-              <Route path="/play/:id"                       element={<PlayerPage />} />
-              <Route path="/album/:albumId"                 element={<AlbumPage />} />
-              <Route path="/artist/:uid"                    element={<ArtistPage />} />
-              <Route path="/profile/:uid"                   element={<LegacyProfileRedirect />} />
-              <Route path="/profile"                        element={<MyProfileRedirect />} />
-              <Route path="/library"                        element={<LibraryPage />} />
-              <Route path="/playlist/local/:playlistId"     element={<PlaylistPage local />} />
-              <Route path="/playlist/:uid/:playlistId"      element={<PlaylistPage />} />
-              <Route path="/studio"                         element={<StudioPage />} />
-              <Route path="/upload"                         element={<Navigate to="/studio" replace />} />
-              <Route path="/notifications"                  element={<NotificationsPage />} />
-              <Route path="/admin"                          element={<AdminRoute />} />
-              <Route path="*"                               element={<Navigate to="/" replace />} />
+              <Route path="/"        element={<RadioPage />} />
+              <Route path="/submit"  element={<StudioPage />} />
+              <Route path="/studio"  element={<Navigate to="/submit" replace />} />
+              <Route path="/upload"  element={<Navigate to="/submit" replace />} />
+              <Route path="/notifications" element={<Navigate to="/submit?view=mine" replace />} />
+              <Route path="/admin"   element={<AdminRoute />} />
+              {/* Older links (songs, albums, artists, playlists…) open the radio. */}
+              <Route path="*"        element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
         </ErrorBoundary>
       </main>
-      <MiniPlayer />
-      <BottomNav />
+      <OnAirBar />
       <GlobalSheets />
       <UpdateBanner />
       <DiagPanel />
@@ -169,13 +136,11 @@ export default function App() {
           <ToastProvider>
             <UIProvider>
               <NotificationsProvider>
-                <PlaylistsProvider>
-                  <StudioProvider>
-                    <PlayerProvider>
-                      <AppShell />
-                    </PlayerProvider>
-                  </StudioProvider>
-                </PlaylistsProvider>
+                <StudioProvider>
+                  <RadioProvider>
+                    <AppShell />
+                  </RadioProvider>
+                </StudioProvider>
               </NotificationsProvider>
             </UIProvider>
           </ToastProvider>

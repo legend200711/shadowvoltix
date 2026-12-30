@@ -15,6 +15,14 @@ export const UPLOAD_WORKER_URL =
   (import.meta.env && import.meta.env.VITE_UPLOAD_WORKER_URL) ||
   'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 
+// Public address of the existing R2 bucket (mirrors PUBLIC_BASE_URL in
+// worker/wrangler.toml, which is unchanged). Used only to warn the admin when a
+// submission's file is hosted anywhere else. VITE_MEDIA_BASE_URL exists only
+// for the local test harness.
+export const MEDIA_BASE_URL =
+  (import.meta.env && import.meta.env.VITE_MEDIA_BASE_URL) ||
+  'https://pub-1cb8318faddb49f0b2c91fbd098c271f.r2.dev'
+
 export const MAX_AUDIO_BYTES = 50 * 1024 * 1024
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 

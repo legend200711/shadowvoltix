@@ -1,22 +1,24 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import { LogIn, LogOut, Shield, Download, Bell, Settings, User, Library, CloudUpload, Search } from 'lucide-react'
+import { LogIn, LogOut, Shield, Download, Bell, Settings, Radio, Mic2, UserCog } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { useUI } from '../../contexts/UIContext'
 import { useUnreadCount } from '../../contexts/NotificationsContext'
 import InstallModal from '../ui/InstallModal'
 import Avatar from '../common/Avatar'
+import EditProfileModal from '../profile/EditProfileModal'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 
 export default function TopBar() {
-  const { user, profile, isOwner, signOut } = useAuth()
+  const { user, profile, isOwner, signOut, refreshProfile } = useAuth()
   const toast = useToast()
   const { openAuth, openSettings } = useUI()
   const unreadCount = useUnreadCount()
   const navigate = useNavigate()
   const [showMenu, setShowMenu] = useState(false)
   const [showInstall, setShowInstall] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
   const { isStandalone } = useInstallPrompt()
 
   async function handleSignOut() {
@@ -32,16 +34,17 @@ export default function TopBar() {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="topbar__brand" aria-label="ShadowVoltix home">
+        <Link to="/" className="topbar__brand" aria-label="ShadowVoltix FM — the radio">
           <span className="glow-text">ShadowVoltix</span>
-          <small>AUDIO PLATFORM</small>
+          <small>FM RADIO</small>
         </Link>
 
-        <div className="topbar__actions">
-          <Link to="/discover?focus=search" className="btn btn-icon btn-ghost topbar__search" aria-label="Search">
-            <Search size={18} />
-          </Link>
+        <nav className="topbar__nav" aria-label="Main">
+          <NavLink to="/" end className="topbar__link"><Radio size={15} aria-hidden="true" /><span>Radio</span></NavLink>
+          <NavLink to="/submit" className="topbar__link"><Mic2 size={15} aria-hidden="true" /><span>Submit</span></NavLink>
+        </nav>
 
+        <div className="topbar__actions">
           {!isStandalone && (
             <button className="topbar__install" onClick={() => setShowInstall(true)} aria-label="Install the app">
               <Download size={12} />
@@ -50,14 +53,14 @@ export default function TopBar() {
           )}
 
           {isOwner && (
-            <Link to="/admin" className="owner-admin-btn">
+            <Link to="/admin" className="owner-admin-btn" aria-label="Station admin">
               <Shield size={14} />
-              <span>Owner Admin</span>
+              <span>Admin</span>
             </Link>
           )}
 
           {user && (
-            <Link to="/notifications" className="btn btn-icon btn-ghost topbar__bell" aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'}>
+            <Link to="/submit?view=mine" className="btn btn-icon btn-ghost topbar__bell" aria-label={unreadCount ? `Station messages (${unreadCount} unread)` : 'Station messages'}>
               <Bell size={18} />
               {unreadCount > 0 && <span className="topbar__count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
             </Link>
@@ -80,9 +83,9 @@ export default function TopBar() {
                       <div className="truncate"><strong>{name}</strong></div>
                       <div className="menu-popover__email truncate">{user.email}</div>
                     </div>
-                    <button role="menuitem" onClick={go(`/artist/${user.uid}`)}><User size={14} /> My artist profile</button>
-                    <button role="menuitem" onClick={go('/studio')}><CloudUpload size={14} /> Upload Studio</button>
-                    <button role="menuitem" onClick={go('/library')}><Library size={14} /> Library & playlists</button>
+                    <button role="menuitem" onClick={go('/submit')}><Mic2 size={14} /> Submit music</button>
+                    <button role="menuitem" onClick={go('/submit?view=mine')}><Bell size={14} /> My submissions</button>
+                    <button role="menuitem" onClick={() => { setShowMenu(false); setShowProfile(true) }}><UserCog size={14} /> Edit profile</button>
                     <button role="menuitem" onClick={() => { setShowMenu(false); openSettings() }}><Settings size={14} /> Settings</button>
                     <button role="menuitem" className="is-danger" onClick={handleSignOut}><LogOut size={14} /> Sign out</button>
                   </div>
@@ -98,6 +101,12 @@ export default function TopBar() {
       </header>
 
       {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
+      {showProfile && (
+        <EditProfileModal
+          profile={profile}
+          onClose={() => { setShowProfile(false); if (refreshProfile) refreshProfile() }}
+        />
+      )}
     </>
   )
 }
