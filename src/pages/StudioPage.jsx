@@ -102,9 +102,9 @@ function filesFromDrop(dataTransfer) {
 
 function statusText(it) {
   switch (it.status) {
-    case 'reading': return 'Reading file…'
+    case 'reading': return it.publishWhenReady ? 'Reading file… · will be submitted automatically' : 'Reading file…'
     case 'queued': return it.publishWhenReady ? 'Waiting to upload · will be submitted automatically' : 'Waiting to upload'
-    case 'uploading': return `Uploading ${Math.round((it.progress || 0) * 100)}%${it.publishWhenReady ? ' · will be submitted automatically' : ''}`
+    case 'uploading': return `${it.converting ? 'Making the WAV smaller to fit…' : `Uploading ${Math.round((it.progress || 0) * 100)}%`}${it.publishWhenReady ? ' · will be submitted automatically' : ''}`
     case 'uploaded': return 'Uploaded — ready to submit'
     case 'publishing': return 'Submitting…'
     case 'published': return 'Submitted — waiting for review'
@@ -236,6 +236,7 @@ const StudioItem = memo(function StudioItem({
       <p className="studio-item__status" aria-live="polite">{statusText(item)}</p>
       {item.error && <p className="field-error">{item.error}</p>}
       {item.warning && !item.error && item.status !== 'published' && <p className="field-hint field-hint--warning">{item.warning}</p>}
+      {item.note && !item.error && <p className="field-hint">{item.note}</p>}
 
       {editable && (
         <div className="studio-item__body">
@@ -583,9 +584,10 @@ export default function StudioPage() {
     for (const it of items) {
       if (it.status === 'invalid' || it.status === 'cancelled') continue
       counted += 1
-      total += it.fileSize || 0
+      const size = it.wavPlan ? it.wavPlan.size : (it.fileSize || 0) // what is actually uploaded
+      total += size
       const done = ['uploaded', 'publishing', 'published', 'publish-failed'].includes(it.status)
-      sent += done ? (it.fileSize || 0) : (it.fileSize || 0) * (it.progress || 0)
+      sent += done ? size : size * (it.progress || 0)
       if (done) uploaded += 1
       if (ACTIVE.includes(it.status)) active += 1
       if (it.status === 'published') published += 1
@@ -647,17 +649,29 @@ export default function StudioPage() {
   const attemptPublish = useCallback(async ids => {
     const targets = ids.map(id => items.find(x => x.id === id)).filter(it => it && PUBLISHABLE.includes(it.status))
     if (!targets.length) { toast.info('Nothing to submit yet.'); return }
-    const badTracks = targets.filter(it => Object.keys(validateItemMeta(it.meta, mode)).length > 0)
+    // A song whose file is still being read is checked once it has been read
+    // (its tags can still fill in the title or artist) and is then submitted
+    // automatically, so a big batch never has to wait for every file.
+    const problems = targets
+      .filter(it => it.status !== 'reading')
+      .map(it => validateItemMeta(it.meta, mode))
+      .filter(errs => Object.keys(errs).length > 0)
     const albumBad = mode === 'album' && Object.keys(validateAlbum(album)).length > 0
-    if (badTracks.length || albumBad || !rightsConfirmed) {
-      setAttempted(prev => { const n = new Set(prev); targets.forEach(t => n.add(t.id)); return n })
+    // From now on these songs show what's wrong with them, also if a check after reading fails.
+    setAttempted(prev => { const n = new Set(prev); targets.forEach(t => n.add(t.id)); return n })
+    if (problems.length || albumBad || !rightsConfirmed) {
       if (albumBad) setAttemptAll(true)
+      // Say which field, e.g. "fix the artist of 3 songs and the title of 1 song (marked in red)"
+      const fixes = [['artistName', 'artist'], ['title', 'title'], ['genre', 'genre'], ['releaseDate', 'release date']]
+        .map(([key, label]) => [label, problems.filter(e => e[key]).length])
+        .filter(([, n]) => n > 0)
+        .map(([label, n]) => `the ${label} of ${n} song${n === 1 ? '' : 's'}`)
       const parts = []
-      if (albumBad) parts.push('complete the album details')
-      if (badTracks.length) parts.push(`fix ${badTracks.length} song${badTracks.length === 1 ? '' : 's'} (title and artist are required)`)
+      if (albumBad) parts.push('complete the album details (marked in red)')
+      if (fixes.length) parts.push(`fix ${fixes.length > 1 ? `${fixes.slice(0, -1).join(', ')} and ${fixes[fixes.length - 1]}` : fixes[0]} (marked in red)`)
       if (!rightsConfirmed) parts.push('confirm you have the rights to these songs')
       toast.error(`Before submitting: ${parts.join(', ')}.`)
-      if (!rightsConfirmed && !badTracks.length && !albumBad) {
+      if (!rightsConfirmed && !problems.length && !albumBad) {
         const box = document.getElementById('studio-rights')
         if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' })
       } else {
@@ -666,9 +680,14 @@ export default function StudioPage() {
       return
     }
     const waiting = targets.filter(it => ACTIVE.includes(it.status)).length
+    const leftOut = targets.length > 1 ? items.filter(it => it.status === 'invalid').length : 0 // when submitting them all
     const count = await studio.publish(targets.map(t => t.id))
     if (count) toast.success(`Submitted ${count} song${count === 1 ? '' : 's'} — the station will review ${count === 1 ? 'it' : 'them'}.`)
-    if (waiting) toast.info(`${waiting} song${waiting === 1 ? '' : 's'} will be submitted automatically when the upload finishes.`)
+    if (waiting || leftOut) {
+      const later = waiting ? `${waiting} song${waiting === 1 ? '' : 's'} will be submitted automatically when ${waiting === 1 ? 'its upload finishes' : 'their uploads finish'}.` : ''
+      const out = leftOut ? `${leftOut} file${leftOut === 1 ? ' can’t be uploaded and is' : 's can’t be uploaded and are'} left out.` : ''
+      toast.info([later, out].filter(Boolean).join(' '))
+    }
   }, [items, mode, album, rightsConfirmed, studio, toast])
 
   const publishAll = () => attemptPublish(items.filter(it => PUBLISHABLE.includes(it.status)).map(it => it.id))
@@ -726,7 +745,7 @@ export default function StudioPage() {
           <h1 className="page-title">Submit music</h1>
           <p className="page-subtitle">
             Send one song, a batch of singles or a whole album to ShadowVoltix FM. Every song is reviewed by the station before it goes on air.
-            {' '}{SUPPORTED_AUDIO_LABEL}. Up to {formatBytes(MAX_AUDIO_BYTES)} per file (upload server limit) — no length limit.
+            {' '}{SUPPORTED_AUDIO_LABEL}. Up to {formatBytes(MAX_AUDIO_BYTES)} per file (upload server limit; a bigger hi-res WAV is converted to CD quality to fit) — no length limit.
           </p>
         </div>
         {view === 'submit' && items.length > 0 && (
@@ -833,7 +852,7 @@ export default function StudioPage() {
               item={it}
               mode={mode}
               trackNo={trackNos.get(it.id) || ''}
-              showErrors={attemptAll || attempted.has(it.id)}
+              showErrors={(attemptAll || attempted.has(it.id)) && it.status !== 'reading'}
               orderLocked={orderLocked}
               isFirst={i === 0}
               isLast={i === items.length - 1}

@@ -180,17 +180,17 @@ export function StudioProvider({ children }) {
         if (frac < 1 && now - (progressAt.current.get(item.id) || 0) < 250) return
         progressAt.current.set(item.id, now)
         update(item.id, { progress: frac })
-      })
+      }, () => update(item.id, { converting: false }))
       jobs.current.set(item.id, job)
-      update(item.id, { status: 'uploading', progress: 0, error: '', pendingKey: job.key })
+      update(item.id, { status: 'uploading', progress: 0, error: '', pendingKey: job.key, converting: !!item.wavPlan })
       job.promise.then(res => {
         jobs.current.delete(item.id)
         if (removedIds.current.has(item.id) || !findItem(item.id)) { engine.deleteR2File(res.key); return } // removed while uploading
-        update(item.id, { status: 'uploaded', progress: 1, audioURL: res.url, r2AudioKey: res.key })
+        update(item.id, { status: 'uploaded', progress: 1, audioURL: res.url, r2AudioKey: res.key, converting: false })
       }, err => {
         jobs.current.delete(item.id)
-        if (err && err.aborted) update(item.id, { status: 'cancelled', error: 'Upload cancelled.', publishWhenReady: false })
-        else update(item.id, { status: 'failed', error: (err && err.message) || 'Upload failed.', publishWhenReady: false })
+        if (err && err.aborted) update(item.id, { status: 'cancelled', error: 'Upload cancelled.', publishWhenReady: false, converting: false })
+        else update(item.id, { status: 'failed', error: (err && err.message) || 'Upload failed.', publishWhenReady: false, converting: false })
       }).then(() => setTimeout(() => pumpRef.current(), 0))
     }
   }, [update])
@@ -204,31 +204,41 @@ export function StudioProvider({ children }) {
     const files = Array.from(fileList || []).filter(Boolean)
     if (!files.length) return 0
     const engine = await loadStudioEngine()
-    const items = files.map(file => ({
-      id: engine.newPostId(),
-      file,
-      fileName: file.name,
-      fileSize: file.size,
-      status: 'reading',
-      progress: 0,
-      error: '',
-      warning: '',
-      inspection: null,
-      duration: null,
-      audioURL: '',
-      r2AudioKey: '',
-      cover: null,
-      coverFromTags: false,
-      coverUpload: null,
-      tags: {},
-      parsed: engine.parseFileName(file.name),
-      trackNumber: 0,
-      meta: { title: '', artistName: '', genre: '', releaseDate: '', description: '', category: '', tags: '' },
-      touched: {},
-      publishWhenReady: false,
-      publishedId: null,
-    }))
-    items.forEach(it => { it.meta.title = it.parsed.title || '' })
+    const startProfile = profileRef.current
+    const startState = stateRef.current
+    const startAlbumArtist = startState.mode === 'album' ? startState.album.artistName : ''
+    const items = files.map(file => {
+      const parsed = engine.parseFileName(file.name)
+      // Complete from the start, so a song never waits on its file being read
+      // to be submittable (see initialMeta).
+      const start = engine.initialMeta(parsed, startProfile, startAlbumArtist)
+      return {
+        id: engine.newPostId(),
+        file,
+        fileName: file.name,
+        fileSize: file.size,
+        status: 'reading',
+        progress: 0,
+        error: '',
+        warning: '',
+        inspection: null,
+        duration: null,
+        audioURL: '',
+        r2AudioKey: '',
+        cover: null,
+        coverFromTags: false,
+        coverUpload: null,
+        tags: {},
+        parsed,
+        trackNumber: 0,
+        meta: { title: start.title, artistName: start.artistName, genre: '', releaseDate: '', description: '', category: '', tags: '' },
+        artistAuto: !!start.artistName, // filled in automatically: the file's own tag may replace it
+        note: '',
+        touched: {},
+        publishWhenReady: false,
+        publishedId: null,
+      }
+    })
     dispatch({ type: 'add', items })
 
     // Inspect files one at a time (keeps memory low on older phones).
@@ -265,7 +275,7 @@ export function StudioProvider({ children }) {
           const touched = it.touched || {}
           const meta = { ...it.meta }
           if (!touched.title) meta.title = (tags.title || fromName.title || meta.title).slice(0, 80)
-          if (!touched.artistName && !meta.artistName) {
+          if (!touched.artistName && (it.artistAuto || !meta.artistName)) {
             meta.artistName = st.mode === 'album' && st.album.artistName && !tags.artist ? st.album.artistName : artistSuggestion
           }
           if (!touched.genre && tags.genre) meta.genre = tags.genre
@@ -280,6 +290,10 @@ export function StudioProvider({ children }) {
             cover: it.cover || res.picture || null,
             coverFromTags: !it.cover && !!res.picture,
             meta,
+            artistAuto: false,
+            // A WAV too big for the upload server is made smaller just before its upload.
+            wavPlan: res.wavPlan || null,
+            note: res.note || '',
           }
         })
       }
@@ -383,7 +397,7 @@ export function StudioProvider({ children }) {
     items.forEach(it => {
       if (it.status === 'published' || it.status === 'publishing') return
       if (force || !it.touched.artistName) {
-        dispatch({ type: 'update', id: it.id, patch: x => ({ meta: { ...x.meta, artistName: name }, touched: force ? { ...x.touched, artistName: false } : x.touched }) })
+        dispatch({ type: 'update', id: it.id, patch: x => ({ meta: { ...x.meta, artistName: name }, artistAuto: false, touched: force ? { ...x.touched, artistName: false } : x.touched }) })
       }
     })
   }, [])
@@ -411,7 +425,7 @@ export function StudioProvider({ children }) {
     const errors = engine.validateItemMeta(it.meta, s.mode)
     const albumErrors = s.mode === 'album' ? engine.validateAlbum(s.album) : {}
     if (Object.keys(errors).length || Object.keys(albumErrors).length || !s.rightsConfirmed) {
-      update(id, { publishWhenReady: false, error: !s.rightsConfirmed ? 'Confirm you have the rights to publish.' : 'Fix the highlighted fields, then publish.' })
+      update(id, { publishWhenReady: false, error: !s.rightsConfirmed ? 'Confirm you have the rights to these songs, then submit again.' : 'Fix the fields marked in red, then tap “Submit this song”.' })
       return false
     }
 
