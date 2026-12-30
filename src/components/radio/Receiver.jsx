@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Volume2, VolumeX } from 'lucide-react'
-import { useRadio, useRadioActions, useRadioClock } from '../../contexts/RadioContext'
+import { useRadio, useRadioActions, useRadioClock, tapWord } from '../../contexts/RadioContext'
 import { formatClock } from '../../radio/schedule'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -66,7 +66,7 @@ function Meters({ active }) {
 }
 
 function Display() {
-  const { station, current, power, status, stationReady, stationError } = useRadio()
+  const { station, current, power, status, stationReady, stationError, elsewhere } = useRadio()
   const standby = !power
   const clock = useWallClock(standby)
   const freq = station ? station.freq : '88.7'
@@ -76,7 +76,8 @@ function Display() {
   let line = ''
   let sub = ''
   if (standby) {
-    line = 'PRESS POWER TO LISTEN'
+    line = status === 'blocked' ? `${tapWord().toUpperCase()} ANYWHERE TO TUNE IN`
+      : elsewhere ? 'PLAYING IN ANOTHER TAB' : 'PRESS POWER TO LISTEN'
     sub = !stationReady
       ? (stationError ? 'NO SIGNAL — CHECK YOUR CONNECTION' : 'SEARCHING FOR SIGNAL…')
       : entry ? `ON AIR NOW: ${songText}` : 'NO SONGS ON AIR YET'
@@ -195,6 +196,7 @@ export default function Receiver() {
             type="button"
             className={`power-btn${power ? ' is-on' : ''}${status === 'blocked' ? ' is-calling' : ''}`}
             onClick={togglePower}
+            data-radio-control
             aria-pressed={power}
             aria-label={power ? 'Turn the radio off' : 'Turn the radio on and listen live'}
           >

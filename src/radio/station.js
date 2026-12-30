@@ -59,7 +59,14 @@ export function normalizeStation(data) {
 export function subscribeStation(onData, onError) {
   return onSnapshot(
     doc(db, STATION_COLLECTION, STATION_ID),
-    snap => onData(normalizeStation(snap.exists() ? snap.data() : null)),
+    snap => {
+      // Offline with nothing cached means "no answer yet", not "no station".
+      if (!snap.exists() && snap.metadata && snap.metadata.fromCache) {
+        if (onError) onError(Object.assign(new Error('station unreachable'), { code: 'unavailable' }))
+        return
+      }
+      onData(normalizeStation(snap.exists() ? snap.data() : null))
+    },
     err => { if (onError) onError(err) },
   )
 }

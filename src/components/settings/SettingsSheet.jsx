@@ -1,4 +1,4 @@
-import { X, Gauge, Feather, Info, CloudLightning } from 'lucide-react'
+import { X, Gauge, Feather, Info, CloudLightning, Radio } from 'lucide-react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { useUI } from '../../contexts/UIContext'
 
@@ -22,11 +22,12 @@ function Toggle({ id, checked, onChange, label }) {
 }
 
 export default function SettingsSheet() {
-  const { lowData, liteMode, atmosphere, atmosphereLevel, setSetting, resetSetting, isExplicit, device } = useSettings()
+  const { lowData, liteMode, atmosphere, atmosphereLevel, autoplay, setSetting, resetSetting, isExplicit, device } = useSettings()
   const { closeSettings } = useUI()
 
   const autoLowData = !isExplicit('lowData')
   const autoLite = !isExplicit('liteMode')
+  const autoAutoplay = !isExplicit('autoplay')
   const lowDataReason = device.saveData ? 'Data Saver is on' : device.slowNetwork ? 'slow connection detected' : ''
   const liteReason = device.reducedMotion ? '“reduce motion” is on' : (device.lowMemory || device.fewCores) ? 'older device detected' : ''
 
@@ -38,6 +39,19 @@ export default function SettingsSheet() {
           <button className="btn btn-icon btn-ghost" onClick={closeSettings} aria-label="Close settings"><X size={18} /></button>
         </div>
         <div className="modal-body settings-list">
+          <div className="setting">
+            <Radio size={18} className="setting__icon" />
+            <div className="setting__text">
+              <div className="setting__label">Play when the site opens</div>
+              <p className="setting__desc">
+                The radio switches itself on when you open the site. If your browser holds the sound back,
+                your first tap or click anywhere starts it.
+              </p>
+              {autoAutoplay && lowData && <p className="setting__auto">Off automatically — Low-Data Mode is on.</p>}
+            </div>
+            <Toggle id="set-autoplay" checked={autoplay} onChange={v => setSetting('autoplay', v)} label="Play when the site opens" />
+          </div>
+
           <div className="setting">
             <Gauge size={18} className="setting__icon" />
             <div className="setting__text">
