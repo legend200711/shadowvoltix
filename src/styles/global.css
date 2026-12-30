@@ -1859,7 +1859,7 @@ a:focus-visible, button:focus-visible, [role="tab"]:focus-visible { outline: 2px
   align-items: center;
   padding: 0.5rem 0.75rem;
   padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
-  background: rgba(10, 10, 15, 0.97);
+  background: rgb(10, 10, 15); /* solid: the page scrolls underneath it */
   border-top: 1px solid var(--border);
 }
 .onair-bar__power {

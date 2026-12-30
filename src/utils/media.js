@@ -119,8 +119,10 @@ const VIDEO_BRANDS = /^(avc1|iso[2-9]|mp41|qt  |MSNV|3gp|dash|M4V )/i
 /**
  * Inspect an audio file before upload.
  * Resolves { ok, format, mime, label, ext, error, warning }.
+ * `maxBytes` is the upload server's limit; a caller that first makes the file
+ * smaller (a big WAV, see studio/wavfit.js) checks the content without it.
  */
-export async function inspectAudioFile(file) {
+export async function inspectAudioFile(file, { maxBytes = MAX_AUDIO_BYTES } = {}) {
   const result = { ok: false, format: '', mime: '', label: '', ext: '', error: '', warning: '' }
   if (!file) { result.error = 'No file selected.'; return result }
 
@@ -132,7 +134,7 @@ export async function inspectAudioFile(file) {
     return result
   }
   if (file.size === 0) { result.error = 'This file is empty.'; return result }
-  if (file.size > MAX_AUDIO_BYTES) {
+  if (file.size > maxBytes) {
     result.error = `File is ${formatBytes(file.size)} — the upload server accepts up to ${formatBytes(MAX_AUDIO_BYTES)} per file. Try MP3 or M4A for long tracks.`
     return result
   }

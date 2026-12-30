@@ -21,7 +21,8 @@ import {
 } from '../utils/validation'
 import { invalidateCatalog } from '../services/catalog'
 import { randomId } from '../utils/tracks'
-import { CATEGORIES, TITLE_MAX, ARTIST_MAX, ALBUM_MAX, GENRE_MAX, DESCRIPTION_MAX } from '../config/constants'
+import { CATEGORIES, TITLE_MAX, ARTIST_MAX, ALBUM_MAX, GENRE_MAX, DESCRIPTION_MAX, MAX_AUDIO_BYTES } from '../config/constants'
+import { planWavFit, shrinkWav } from './wavfit'
 
 export { deleteR2File }
 
@@ -96,13 +97,43 @@ export function suggestArtist(profile, tagArtist) {
 }
 
 /**
+ * Title and artist a song shows the moment it is added, before its file has
+ * been read (files are read one at a time, so a big batch takes a while).
+ * Same rules as after reading: album artist (album mode) → profile artist →
+ * the "Artist - Title" part of the file name. Reading the file may still
+ * replace the artist with the file's own tag unless the creator edited it.
+ */
+export function initialMeta(parsed, profile, albumArtist = '') {
+  const fromProfile = suggestArtist(profile, '')
+  const fromName = titleFromParsed(parsed, fromProfile)
+  const album = cleanText(albumArtist, ARTIST_MAX)
+  return {
+    title: String(fromName.title || parsed.title || '').slice(0, TITLE_MAX),
+    artistName: (album && !isPlaceholderArtist(album) ? album : '') || suggestArtist(profile, fromName.artist),
+  }
+}
+
+/**
  * Inspect one file: format check, duration, embedded tags/artwork.
- * Never throws; returns { ok, inspection, duration, tags, picture }.
+ * Never throws; returns { ok, inspection, duration, tags, picture, wavPlan, note }
+ * (wavPlan/note: a WAV over the upload limit that will be made smaller to fit).
  */
 export async function processFile(file, { withArtwork = true } = {}) {
-  const inspection = await inspectAudioFile(file)
+  let inspection = await inspectAudioFile(file)
+  let wavPlan = null
+  let note = ''
+  if (!inspection.ok && file && file.size > MAX_AUDIO_BYTES) {
+    // Too big for the upload server: a WAV can often be made to fit (wavfit.js).
+    const fit = await planWavFit(file, MAX_AUDIO_BYTES)
+    if (fit.plan) {
+      const whole = await inspectAudioFile(file, { maxBytes: Infinity })
+      if (whole.ok && whole.format === 'wav') { inspection = whole; wavPlan = fit.plan; note = fit.note }
+    } else if (fit.error) {
+      inspection = { ...inspection, error: fit.error }
+    }
+  }
   if (!inspection.ok) return { ok: false, inspection }
-  const duration = await probeAudioDuration(file)
+  const duration = (await probeAudioDuration(file)) || (wavPlan ? wavPlan.seconds : null)
   const tags = await readAudioTags(file, inspection.format)
   let picture = null
   if (withArtwork && tags.picture) {
@@ -112,14 +143,30 @@ export async function processFile(file, { withArtwork = true } = {}) {
     }
   }
   delete tags.picture
-  return { ok: true, inspection, duration, tags, picture }
+  return { ok: true, inspection, duration, tags, picture, wavPlan, note }
 }
 
-/** Start uploading the audio file of a studio item. Returns { promise, abort }. */
-export function startAudioUpload(item, uid, onProgress) {
+/**
+ * Start uploading the audio file of a studio item. Returns { promise, abort, key }.
+ * A WAV with a `wavPlan` is first made smaller (onConverted fires when that is
+ * done and the upload itself starts); the original file is never changed.
+ */
+export function startAudioUpload(item, uid, onProgress, onConverted) {
   const key = `audio/${uid}/${item.id}/audio.${item.inspection.ext}`
-  const job = uploadToR2(item.file, key, { contentType: item.inspection.mime, userId: uid, onProgress })
-  return { promise: job.promise, abort: job.abort, key }
+  if (!item.wavPlan) {
+    const job = uploadToR2(item.file, key, { contentType: item.inspection.mime, userId: uid, onProgress })
+    return { promise: job.promise, abort: job.abort, key }
+  }
+  let job = null
+  let aborted = false
+  const promise = (async () => {
+    const blob = await shrinkWav(item.file, item.wavPlan, { cancelled: () => aborted })
+    if (aborted) throw Object.assign(new Error('Upload cancelled.'), { aborted: true })
+    if (onConverted) onConverted()
+    job = uploadToR2(blob, key, { contentType: 'audio/wav', userId: uid, onProgress })
+    return job.promise
+  })()
+  return { promise, abort: () => { aborted = true; if (job) job.abort() }, key }
 }
 
 // ── validation ───────────────────────────────────────────────────────────────
@@ -191,7 +238,7 @@ export function buildPostData({ item, albumInfo, user, profile, trackCover }) {
     audioURL: item.audioURL,
     coverURL: trackCover ? trackCover.url : (isAlbum && albumInfo.coverURL ? albumInfo.coverURL : null),
     duration: item.duration && isFinite(item.duration) ? Math.round(item.duration * 100) / 100 : null,
-    fileSize: item.file ? item.file.size : (item.fileSize || null),
+    fileSize: item.wavPlan ? item.wavPlan.size : (item.file ? item.file.size : (item.fileSize || null)), // the file that was uploaded
     uid: user.uid,
     creatorName: (profile && profile.displayName) || user.displayName || artistName,
     creatorPhotoURL: (profile && profile.photoURL) || user.photoURL || null,
