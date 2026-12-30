@@ -1,0 +1,321 @@
+/* ============================================================
+   SHADOWVOLTIX — "THE REAPER EDITION" THEME LAYER
+   Loaded after global.css. Visual only: overrides design tokens and component
+   styles, and draws the storm backdrop. No behaviour lives here.
+
+   Performance rules followed:
+   • Only transform/opacity are animated (GPU-composited, no layout/paint per frame).
+   • No backdrop-filter, no blur filters, no video, no JS animation loop.
+   • Glows use a single small box-shadow / drop-shadow, and are removed in
+     Low-Data Mode.
+   • html.atmo-{full|lite|static|off} decides how much of the storm moves.
+   ============================================================ */
+
+:root {
+  --bg-primary: #020409;
+  --bg-secondary: #050a16;
+  --bg-card: rgba(7, 12, 26, 0.86);
+  --bg-card-hover: rgba(10, 19, 40, 0.92);
+  --bg-surface: #0a1224;
+  --bg-solid: #060b18;
+  --border: rgba(70, 135, 255, 0.16);
+  --border-strong: rgba(70, 150, 255, 0.32);
+  --border-glow: rgba(46, 168, 255, 0.45);
+  --neon-blue: #2ea8ff;
+  --neon-blue-bright: #7fd4ff;
+  --neon-blue-dim: #1463d8;
+  --electric: #1a5cff;
+  --accent: #38bdff;
+  --accent-glow: rgba(46, 168, 255, 0.22);
+  --text-primary: #e9eef8;
+  --text-secondary: #94a3bd;
+  --text-muted: #5f6e8a;
+  --glow-sm: 0 0 10px rgba(46, 168, 255, 0.35);
+  --glow-md: 0 0 18px rgba(46, 168, 255, 0.35);
+  --edge: inset 0 0 0 1px rgba(80, 160, 255, 0.18);
+  --shadow-glow: 0 0 16px rgba(46, 168, 255, 0.18);
+  --shadow-glow-strong: 0 0 28px rgba(46, 168, 255, 0.32);
+  --neon-green: #6fe3ff;
+}
+
+html { background-color: #010307; }
+body { background-color: transparent; }
+body::before { display: none; }
+
+/* ── Storm backdrop ─────────────────────────────────────────── */
+.storm {
+  position: fixed;
+  top: 0; right: 0; bottom: 0; left: 0; /* no `inset` on Safari < 14.1 */
+  /* Rendered inside #root (which is its own stacking context at z-index 1):
+     -1 keeps it behind every in-flow element of the app. */
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: #010307;
+  contain: strict;
+}
+.storm > * { position: absolute; pointer-events: none; }
+
+/* Layer 1 — black → midnight blue */
+.storm__base {
+  top: 0; right: 0; bottom: 0; left: 0; /* no `inset` on Safari < 14.1 */
+  background:
+    radial-gradient(120% 70% at 70% 0%, #0b1a3d 0%, rgba(6, 14, 34, 0.6) 40%, transparent 70%),
+    radial-gradient(90% 60% at 10% 100%, #06102a 0%, transparent 70%),
+    linear-gradient(180deg, #030814 0%, #01030a 60%, #000105 100%);
+}
+
+/* Layer 2 — storm clouds + mist (stacked radial gradients, no blur filter) */
+.storm__clouds { left: -20%; right: -20%; top: -8%; height: 62%; }
+.storm__clouds--far {
+  opacity: 0.85;
+  background:
+    radial-gradient(28% 40% at 12% 40%, rgba(26, 44, 82, 0.9), transparent 70%),
+    radial-gradient(30% 45% at 34% 30%, rgba(20, 36, 70, 0.85), transparent 70%),
+    radial-gradient(26% 38% at 58% 38%, rgba(28, 48, 92, 0.8), transparent 70%),
+    radial-gradient(32% 44% at 82% 28%, rgba(18, 32, 64, 0.9), transparent 70%),
+    radial-gradient(24% 34% at 96% 46%, rgba(24, 42, 80, 0.75), transparent 70%);
+}
+.storm__clouds--near {
+  top: 4%;
+  height: 50%;
+  opacity: 0.75;
+  background:
+    radial-gradient(22% 30% at 20% 62%, rgba(10, 20, 42, 0.95), transparent 70%),
+    radial-gradient(26% 34% at 46% 70%, rgba(8, 16, 36, 0.95), transparent 70%),
+    radial-gradient(22% 30% at 72% 64%, rgba(12, 24, 50, 0.9), transparent 70%),
+    radial-gradient(18% 26% at 92% 70%, rgba(8, 18, 40, 0.9), transparent 70%);
+}
+.storm__mist {
+  left: -10%; right: -10%; bottom: -5%; height: 45%;
+  background:
+    radial-gradient(40% 60% at 25% 100%, rgba(30, 90, 200, 0.16), transparent 70%),
+    radial-gradient(40% 60% at 75% 100%, rgba(20, 70, 180, 0.14), transparent 70%),
+    linear-gradient(180deg, transparent, rgba(8, 24, 60, 0.35));
+}
+
+/* Layer 3 — the Reaper: big, dim, blended; never competes with content */
+.storm__reaper {
+  right: -6vw;
+  bottom: -2vh;
+  height: 96vh;
+  width: min(78vh, 70vw);
+  opacity: 0.5;
+}
+.storm__reaper-svg { width: 100%; height: 100%; display: block; }
+.storm__reaper .rp-eyes { transform-origin: 300px 282px; }
+
+/* Readability veil over everything decorative */
+.storm__veil {
+  top: 0; right: 0; bottom: 0; left: 0; /* no `inset` on Safari < 14.1 */
+  background:
+    linear-gradient(180deg, rgba(1, 3, 9, 0.35) 0%, rgba(1, 3, 9, 0.15) 30%, rgba(1, 3, 9, 0.55) 75%, rgba(1, 3, 9, 0.85) 100%),
+    linear-gradient(90deg, rgba(1, 3, 9, 0.55) 0%, rgba(1, 3, 9, 0.1) 55%, rgba(1, 3, 9, 0.25) 100%);
+}
+
+/* Layer 4 — rain. Tiles move by exactly one tile height → seamless loop. */
+.storm__rain {
+  left: -25%; right: -25%;
+  top: -400px; bottom: -400px;
+  background-repeat: repeat;
+  will-change: transform;
+  transform: rotate(12deg);
+}
+.storm__rain--back {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='260'%3E%3Cg stroke='%238fd0ff' stroke-width='1' stroke-linecap='round'%3E%3Cline x1='59.0' y1='39.2' x2='59.0' y2='63.6' stroke-opacity='0.19'/%3E%3Cline x1='59.0' y1='-220.8' x2='59.0' y2='-196.4' stroke-opacity='0.19'/%3E%3Cline x1='96.3' y1='95.1' x2='96.3' y2='110.0' stroke-opacity='0.26'/%3E%3Cline x1='96.3' y1='-164.9' x2='96.3' y2='-150.0' stroke-opacity='0.26'/%3E%3Cline x1='8.6' y1='112.7' x2='8.6' y2='127.8' stroke-opacity='0.19'/%3E%3Cline x1='8.6' y1='-147.3' x2='8.6' y2='-132.20000000000002' stroke-opacity='0.19'/%3E%3Cline x1='76.7' y1='215.0' x2='76.7' y2='231.0' stroke-opacity='0.21'/%3E%3Cline x1='76.7' y1='-45.0' x2='76.7' y2='-29.0' stroke-opacity='0.21'/%3E%3Cline x1='112.4' y1='246.4' x2='112.4' y2='269.6' stroke-opacity='0.24'/%3E%3Cline x1='112.4' y1='-13.599999999999994' x2='112.4' y2='9.600000000000005' stroke-opacity='0.24'/%3E%3Cline x1='173.8' y1='12.1' x2='173.8' y2='39.8' stroke-opacity='0.23'/%3E%3Cline x1='173.8' y1='-247.9' x2='173.8' y2='-220.20000000000002' stroke-opacity='0.23'/%3E%3Cline x1='27.4' y1='30.6' x2='27.4' y2='49.5' stroke-opacity='0.32'/%3E%3Cline x1='27.4' y1='-229.4' x2='27.4' y2='-210.5' stroke-opacity='0.32'/%3E%3Cline x1='33.8' y1='151.2' x2='33.8' y2='175.39999999999998' stroke-opacity='0.24'/%3E%3Cline x1='33.8' y1='-108.80000000000001' x2='33.8' y2='-84.60000000000001' stroke-opacity='0.24'/%3E%3Cline x1='98.4' y1='16.3' x2='98.4' y2='31.3' stroke-opacity='0.21'/%3E%3Cline x1='98.4' y1='-243.7' x2='98.4' y2='-228.7' stroke-opacity='0.21'/%3E%3Cline x1='121.8' y1='111.2' x2='121.8' y2='130.2' stroke-opacity='0.28'/%3E%3Cline x1='121.8' y1='-148.8' x2='121.8' y2='-129.8' stroke-opacity='0.28'/%3E%3Cline x1='81.8' y1='77.9' x2='81.8' y2='104.60000000000001' stroke-opacity='0.3'/%3E%3Cline x1='81.8' y1='-182.1' x2='81.8' y2='-155.4' stroke-opacity='0.3'/%3E%3Cline x1='45.0' y1='149.4' x2='45.0' y2='171.8' stroke-opacity='0.33'/%3E%3Cline x1='45.0' y1='-110.6' x2='45.0' y2='-88.19999999999999' stroke-opacity='0.33'/%3E%3Cline x1='130.4' y1='74.9' x2='130.4' y2='104.60000000000001' stroke-opacity='0.2'/%3E%3Cline x1='130.4' y1='-185.1' x2='130.4' y2='-155.4' stroke-opacity='0.2'/%3E%3Cline x1='75.6' y1='196.9' x2='75.6' y2='213.3' stroke-opacity='0.26'/%3E%3Cline x1='75.6' y1='-63.099999999999994' x2='75.6' y2='-46.699999999999996' stroke-opacity='0.26'/%3E%3Cline x1='8.9' y1='173.7' x2='8.9' y2='199.89999999999998' stroke-opacity='0.28'/%3E%3Cline x1='8.9' y1='-86.30000000000001' x2='8.9' y2='-60.10000000000001' stroke-opacity='0.28'/%3E%3Cline x1='156.1' y1='81.6' x2='156.1' y2='106.69999999999999' stroke-opacity='0.28'/%3E%3Cline x1='156.1' y1='-178.4' x2='156.1' y2='-153.3' stroke-opacity='0.28'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 180px 260px;
+  opacity: 0.55;
+}
+.storm__rain--front {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='360'%3E%3Cg stroke='%238fd0ff' stroke-width='1.4' stroke-linecap='round'%3E%3Cline x1='150.5' y1='164.2' x2='150.5' y2='217.7' stroke-opacity='0.53'/%3E%3Cline x1='150.5' y1='-195.8' x2='150.5' y2='-142.3' stroke-opacity='0.53'/%3E%3Cline x1='123.4' y1='239.1' x2='123.4' y2='270.8' stroke-opacity='0.47'/%3E%3Cline x1='123.4' y1='-120.9' x2='123.4' y2='-89.2' stroke-opacity='0.47'/%3E%3Cline x1='167.7' y1='357.5' x2='167.7' y2='410.5' stroke-opacity='0.35'/%3E%3Cline x1='167.7' y1='-2.5' x2='167.7' y2='50.5' stroke-opacity='0.35'/%3E%3Cline x1='100.8' y1='240.7' x2='100.8' y2='271.3' stroke-opacity='0.4'/%3E%3Cline x1='100.8' y1='-119.30000000000001' x2='100.8' y2='-88.70000000000002' stroke-opacity='0.4'/%3E%3Cline x1='45.0' y1='42.2' x2='45.0' y2='73.9' stroke-opacity='0.49'/%3E%3Cline x1='45.0' y1='-317.8' x2='45.0' y2='-286.1' stroke-opacity='0.49'/%3E%3Cline x1='35.1' y1='89.1' x2='35.1' y2='130.0' stroke-opacity='0.51'/%3E%3Cline x1='35.1' y1='-270.9' x2='35.1' y2='-229.99999999999997' stroke-opacity='0.51'/%3E%3Cline x1='22.6' y1='161.7' x2='22.6' y2='207.1' stroke-opacity='0.52'/%3E%3Cline x1='22.6' y1='-198.3' x2='22.6' y2='-152.9' stroke-opacity='0.52'/%3E%3Cline x1='211.7' y1='311.0' x2='211.7' y2='348.8' stroke-opacity='0.39'/%3E%3Cline x1='211.7' y1='-49.0' x2='211.7' y2='-11.200000000000003' stroke-opacity='0.39'/%3E%3Cline x1='93.8' y1='318.3' x2='93.8' y2='375.1' stroke-opacity='0.32'/%3E%3Cline x1='93.8' y1='-41.69999999999999' x2='93.8' y2='15.100000000000009' stroke-opacity='0.32'/%3E%3Cline x1='47.1' y1='83.5' x2='47.1' y2='120.0' stroke-opacity='0.41'/%3E%3Cline x1='47.1' y1='-276.5' x2='47.1' y2='-240.0' stroke-opacity='0.41'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 260px 360px;
+  opacity: 0.6;
+}
+@keyframes rainBack  { from { transform: rotate(12deg) translate3d(0, 0, 0); } to { transform: rotate(12deg) translate3d(0, 260px, 0); } }
+@keyframes rainFront { from { transform: rotate(12deg) translate3d(0, 0, 0); } to { transform: rotate(12deg) translate3d(0, 360px, 0); } }
+
+/* Layer 5 — lightning: dark for ~95% of a long cycle, two quick flickers */
+.storm__flash {
+  top: 0; right: 0; bottom: 0; left: 0; /* no `inset` on Safari < 14.1 */
+  opacity: 0;
+  background:
+    radial-gradient(60% 45% at 68% 8%, rgba(150, 210, 255, 0.55), transparent 65%),
+    linear-gradient(180deg, rgba(90, 160, 255, 0.18), transparent 60%);
+}
+.storm__bolt {
+  top: 0; right: 24%;
+  width: 90px; height: 46vh;
+  opacity: 0;
+}
+@keyframes flash {
+  0%, 92%, 100% { opacity: 0; }
+  92.6% { opacity: 0.9; }
+  93.2% { opacity: 0.15; }
+  93.8% { opacity: 0.7; }
+  95.5% { opacity: 0; }
+}
+@keyframes bolt {
+  0%, 92.4%, 100% { opacity: 0; }
+  92.7% { opacity: 1; }
+  93.3% { opacity: 0.2; }
+  93.9% { opacity: 0.85; }
+  95% { opacity: 0; }
+}
+@keyframes cloudDrift { from { transform: translate3d(-3%, 0, 0); } to { transform: translate3d(3%, 0, 0); } }
+
+/* full: everything moves */
+.atmo-full .storm__rain--back  { animation: rainBack 1.15s linear infinite; }
+.atmo-full .storm__rain--front { animation: rainFront 0.8s linear infinite; }
+.atmo-full .storm__flash { animation: flash 15s linear infinite; }
+.atmo-full .storm__bolt  { animation: bolt 15s linear infinite; }
+.atmo-full .storm__clouds--far  { animation: cloudDrift 60s ease-in-out infinite alternate; }
+.atmo-full .storm__clouds--near { animation: cloudDrift 40s ease-in-out infinite alternate-reverse; }
+
+/* lite: one rain layer, rarer lightning, still clouds */
+.atmo-lite .storm__rain--front { display: none; }
+.atmo-lite .storm__rain--back  { animation: rainBack 1.3s linear infinite; }
+.atmo-lite .storm__flash { animation: flash 24s linear infinite; }
+.atmo-lite .storm__bolt  { animation: bolt 24s linear infinite; }
+
+/* static: a still frame — faint rain, no lightning, no motion */
+.atmo-static .storm__rain--front { display: none; }
+.atmo-static .storm__rain--back { opacity: 0.3; }
+.atmo-static .storm__flash, .atmo-static .storm__bolt { display: none; }
+
+/* off: plain dark gradient only */
+.atmo-off .storm > *:not(.storm__base) { display: none; }
+
+/* Phones / portrait: Reaper centred and dimmer, so cards stay readable */
+@media (max-width: 767px), (orientation: portrait) {
+  /* Anchored high so the hood and eyes sit behind the hero, not under cards */
+  .storm__reaper {
+    right: 50%;
+    transform: translateX(50%);
+    width: 400px;
+    height: 548px;
+    top: 0;
+    bottom: auto;
+    opacity: 0.62;
+  }
+  .storm__bolt { right: 12%; height: 34vh; }
+}
+@media (min-width: 1400px) { .storm__reaper { right: 2vw; opacity: 0.55; } }
+
+/* Very old engines without transforms in keyframes simply see a still frame. */
+
+/* ============================================================
+   BASE COMPONENTS
+   ============================================================ */
+h1, h2, h3 { letter-spacing: 0.02em; }
+.glow-text {
+  background: linear-gradient(180deg, #e6f6ff 0%, #7fd4ff 45%, #2e8bff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 8px rgba(46, 168, 255, 0.45));
+}
+.low-data .glow-text { filter: none; }
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  .glow-text { color: var(--neon-blue-bright); background: none; }
+}
+
+.card, .modal, .search-bar, .stat-card {
+  background: var(--bg-card);
+  border-color: var(--border);
+}
+.card:hover { border-color: var(--border-strong); }
+
+.modal { background: var(--bg-solid); box-shadow: 0 0 0 1px var(--border-strong), 0 24px 60px rgba(0, 0, 0, 0.6); }
+.modal-overlay { background: rgba(0, 2, 8, 0.78); }
+
+.btn-primary {
+  background: linear-gradient(135deg, #1a5cff 0%, #2ea8ff 100%);
+  color: #fff;
+  border: 1px solid rgba(127, 212, 255, 0.35);
+  box-shadow: 0 0 14px rgba(46, 140, 255, 0.35);
+  font-family: var(--font-ui);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.btn-primary:hover:not(:disabled) { box-shadow: 0 0 22px rgba(46, 168, 255, 0.55); transform: translateY(-1px); }
+.btn-ghost {
+  background: rgba(10, 20, 44, 0.6);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+}
+.btn-ghost:hover:not(:disabled) { border-color: var(--border-glow); color: var(--neon-blue-bright); }
+
+input, textarea, select { background: rgba(6, 12, 28, 0.9); border-color: var(--border-strong); }
+input:focus, textarea:focus, select:focus { border-color: var(--neon-blue); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+.spinner { border-color: rgba(46, 168, 255, 0.18); border-top-color: var(--neon-blue); }
+.section-title { font-family: var(--font-brand); }
+
+/* ============================================================
+   TOP BAR
+   ============================================================ */
+.topbar {
+  position: sticky; top: 0; z-index: 300;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  background: linear-gradient(180deg, rgba(2, 5, 14, 0.97), rgba(3, 8, 20, 0.92));
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 rgba(46, 168, 255, 0.08);
+}
+
+.topbar__brand { display: flex; align-items: center; text-decoration: none; min-width: 0; }
+.topbar__brand-text {
+  display: flex; flex-direction: column;
+  font-family: var(--font-brand); font-weight: 900; font-size: 0.78rem;
+  letter-spacing: 0.12em; text-transform: uppercase; line-height: 1.1;
+}
+.topbar__brand-text small { color: var(--text-secondary); font-weight: 400; font-size: 0.52rem; letter-spacing: 0.22em; }
+
+.topbar__install {
+  display: flex; align-items: center; gap: 0.35rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: rgba(20, 60, 140, 0.18);
+  color: var(--neon-blue-bright);
+  font-size: 0.72rem; font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.brand-mark { flex-shrink: 0; filter: drop-shadow(0 0 6px rgba(46, 168, 255, 0.45)); }
+.low-data .brand-mark { filter: none; }
+@media (max-width: 520px) { .topbar__brand-text { display: none; } }
+@media (max-width: 380px) { .topbar { padding: 0.5rem 0.6rem; }  }
+
+/* ============================================================
+   LAYOUT WIDTHS
+   ============================================================ */
+@media (min-width: 1024px) {
+  .container { max-width: 760px; }
+}
+
+/* ============================================================
+   SLIDERS
+   ============================================================ */
+input[type="range"] { background: rgba(46, 120, 255, 0.2); }
+input[type="range"]::-webkit-slider-thumb { background: #bfe9ff; box-shadow: 0 0 8px rgba(46, 168, 255, 0.8); }
+input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border: none; border-radius: 50%; background: #bfe9ff; box-shadow: 0 0 8px rgba(46, 168, 255, 0.8); }
+
+/* ============================================================
+   SUBMIT PAGE + TABS
+   ============================================================ */
+.studio-item { background: rgba(6, 12, 28, 0.9); border-color: var(--border); }
+.segmented { background: rgba(4, 10, 26, 0.9); border-color: var(--border-strong); }
+.segmented button.active { background: linear-gradient(135deg, #1a5cff, #2ea8ff); color: #fff; }
+
+/* ============================================================
+   REDUCED MOTION / LOW DATA
+   ============================================================ */
+.low-data .btn-primary { box-shadow: none !important; }
+/* Lite visuals (older devices): no glow filters or shadows either */
+.perf-lite .glow-text, .perf-lite .brand-mark { filter: none; }
+.perf-lite .btn-primary { box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .storm * { animation: none !important; }
+}

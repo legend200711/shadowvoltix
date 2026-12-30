@@ -2,7 +2,7 @@
 
 > Independent music radio. Every song is picked by the station.
 
-A live internet radio station with a 90s hi-fi receiver look, built with React, Vite, Firebase and PWA support. Anyone can tune in without an account; artists create an account to submit music, and only the owner/admin decides what goes on air.
+A live internet radio station with a 90s hi-fi receiver on the Reaper Edition's stormy night backdrop, built with React, Vite, Firebase and PWA support. Anyone can tune in without an account; artists create an account to submit music, and only the owner/admin decides what goes on air.
 
 ---
 
@@ -134,10 +134,11 @@ src/
     layout/        TopBar, GlobalSheets
     profile/       EditProfileModal
     settings/      SettingsSheet
+    theme/         StormBackdrop, ReaperFigure, NavIcons (brand mark)
     ui/            ConfirmModal, InstallModal, UpdateBanner, DiagPanel
   studio/          upload engine used by the Submit page
   pages/           RadioPage, StudioPage (Submit music), AdminPage
-  styles/          global.css
+  styles/          global.css, reaper.css (Reaper Edition theme layer)
 ```
 
 ---
@@ -150,6 +151,7 @@ src/
 | Welcome choice on first visit: just listen, or create an account to submit | ✅ |
 | Listening without an account | ✅ |
 | 90s hi-fi receiver: glowing display, tuning dial, VU meters, power, volume | ✅ |
+| Reaper Edition backdrop (storm, rain, lightning, hooded Reaper) with an Atmosphere setting: Auto / Full / Lite / Still / Off | ✅ |
 | Program guide: on air now, up next, just played | ✅ |
 | Lock-screen / headset controls (Media Session) | ✅ |
 | Submit music: several songs or a whole album at once, mandatory artist name | ✅ |
@@ -192,4 +194,4 @@ src/
 
 ## Content Policy
 
-Users are responsible for content they upload. Inappropriate, harassing, or unauthorized material can be reported and will be reviewed by the site owner. The platform does not automatically verify copyright status of uploads.
+Artists must confirm they own or have permission for the music before submitting (stored on each song). Users are responsible for the music they submit. Nothing plays on the station until the owner approves it, and the owner can take any song off the air at any time. The platform does not automatically verify copyright status of submissions.

@@ -15,9 +15,11 @@ import ErrorBoundary from './components/common/ErrorBoundary'
 import OfflineBanner from './components/common/OfflineBanner'
 import DiagPanel from './components/ui/DiagPanel'
 import UpdateBanner from './components/ui/UpdateBanner'
+import StormBackdrop from './components/theme/StormBackdrop'
 import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
+import './styles/reaper.css'
 
 // Submitting and the station admin are downloaded only when opened.
 const StudioPage = lazy(() => import('./pages/StudioPage'))
@@ -132,6 +134,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <SettingsProvider>
+        <StormBackdrop />
         <AuthProvider>
           <ToastProvider>
             <UIProvider>

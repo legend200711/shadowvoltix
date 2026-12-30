@@ -41,7 +41,9 @@ clientsClaim()
 // v8: audio is no longer routed through the service worker. Bumping the prefix
 // deletes the v7 runtime caches (including the old Firebase Storage cache) on
 // first activate, freeing that space on users' devices.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v8'
+// v9: the radio-only site no longer caches artwork, so the v8 artwork cache
+// left by the previous version is deleted the same way.
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v9'
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
 // Workbox's internal precache cache is named "workbox-precache-v2-<scope>".

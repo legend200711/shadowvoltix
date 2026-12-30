@@ -9,6 +9,7 @@ import InstallModal from '../ui/InstallModal'
 import Avatar from '../common/Avatar'
 import EditProfileModal from '../profile/EditProfileModal'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
+import { BrandMark } from '../theme/NavIcons'
 
 export default function TopBar() {
   const { user, profile, isOwner, signOut, refreshProfile } = useAuth()
@@ -35,8 +36,11 @@ export default function TopBar() {
     <>
       <header className="topbar">
         <Link to="/" className="topbar__brand" aria-label="ShadowVoltix FM — the radio">
-          <span className="glow-text">ShadowVoltix</span>
-          <small>FM RADIO</small>
+          <BrandMark size={28} />
+          <span className="topbar__brand-text">
+            <span className="glow-text">ShadowVoltix</span>
+            <small>FM RADIO</small>
+          </span>
         </Link>
 
         <nav className="topbar__nav" aria-label="Main">

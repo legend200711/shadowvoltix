@@ -1,9 +1,16 @@
-import { X, Gauge, Feather, Info } from 'lucide-react'
+import { X, Gauge, Feather, Info, CloudLightning } from 'lucide-react'
 import { useSettings } from '../../contexts/SettingsContext'
 import { useUI } from '../../contexts/UIContext'
 
 /* global __SHADOWVOLTIX_VERSION__ */
 const VERSION = typeof __SHADOWVOLTIX_VERSION__ !== 'undefined' ? __SHADOWVOLTIX_VERSION__ : 'dev'
+
+const ATMO_LABELS = {
+  full: 'Full storm — rain, drifting clouds, lightning',
+  lite: 'Lite — light rain and rare lightning',
+  static: 'Still — the storm as a still image',
+  off: 'Off — plain dark background',
+}
 
 function Toggle({ id, checked, onChange, label }) {
   return (
@@ -15,7 +22,7 @@ function Toggle({ id, checked, onChange, label }) {
 }
 
 export default function SettingsSheet() {
-  const { lowData, liteMode, setSetting, resetSetting, isExplicit, device } = useSettings()
+  const { lowData, liteMode, atmosphere, atmosphereLevel, setSetting, resetSetting, isExplicit, device } = useSettings()
   const { closeSettings } = useUI()
 
   const autoLowData = !isExplicit('lowData')
@@ -54,6 +61,29 @@ export default function SettingsSheet() {
               {!autoLite && <button className="link-btn" onClick={() => resetSetting('liteMode')}>Follow my device instead</button>}
             </div>
             <Toggle id="set-lite" checked={liteMode} onChange={v => setSetting('liteMode', v)} label="Lite visuals" />
+          </div>
+
+          <div className="setting setting--select">
+            <CloudLightning size={18} className="setting__icon" />
+            <div className="setting__text">
+              <label className="setting__label" htmlFor="set-atmosphere">Atmosphere</label>
+              <p className="setting__desc">
+                The storm and Reaper behind the radio. Now showing: {ATMO_LABELS[atmosphereLevel]}.
+                {(lowData || liteMode) && atmosphere !== 'off' ? ' Kept still while Low-Data Mode or Lite visuals is on.' : ''}
+              </p>
+            </div>
+            <select
+              id="set-atmosphere"
+              className="setting__select"
+              value={atmosphere}
+              onChange={e => (e.target.value === 'auto' ? resetSetting('atmosphere') : setSetting('atmosphere', e.target.value))}
+            >
+              <option value="auto">Auto (by device)</option>
+              <option value="full">Full storm</option>
+              <option value="lite">Lite</option>
+              <option value="static">Still</option>
+              <option value="off">Off</option>
+            </select>
           </div>
 
           <div className="setting setting--info">

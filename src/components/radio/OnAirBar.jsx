@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Power, Radio } from 'lucide-react'
 import { useRadio, useRadioActions } from '../../contexts/RadioContext'
@@ -7,7 +8,28 @@ export default function OnAirBar() {
   const { pathname } = useLocation()
   const { station, current, power, status, stationReady } = useRadio()
   const { togglePower } = useRadioActions()
-  if (pathname === '/' || !stationReady) return null
+  const ref = useRef(null)
+  const visible = pathname !== '/' && stationReady
+
+  // Publish the strip's height (--onair-height) so the Submit bar and the
+  // update banner sit above it instead of underneath; .has-onair lets the
+  // page end at the strip (it carries its own safe-area padding).
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!visible || !el) return undefined
+    const root = document.documentElement
+    const update = () => root.style.setProperty('--onair-height', `${el.offsetHeight}px`)
+    update()
+    root.classList.add('has-onair')
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('resize', update)
+      root.style.removeProperty('--onair-height')
+      root.classList.remove('has-onair')
+    }
+  }, [visible])
+
+  if (!visible) return null
 
   const entry = current && current.entry
   let text = 'No songs on air yet'
@@ -16,7 +38,7 @@ export default function OnAirBar() {
   if (power && status === 'offline') text = 'Offline — the radio will resume when you reconnect'
 
   return (
-    <div className={`onair-bar${power ? ' is-on' : ''}`} role="region" aria-label="Radio">
+    <div ref={ref} className={`onair-bar${power ? ' is-on' : ''}`} role="region" aria-label="Radio">
       <button
         type="button"
         className={`onair-bar__power${power ? ' is-on' : ''}`}
