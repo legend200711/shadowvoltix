@@ -1,35 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { doc, updateDoc } from 'firebase/firestore'
 import { updateProfile } from 'firebase/auth'
 import { db, auth } from '../../firebase/config'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { X, Camera } from 'lucide-react'
+import Avatar from '../common/Avatar'
+import { uploadFile } from '../../services/upload'
+import { deleteR2File } from '../../utils/deleteAudioPost'
+import { invalidateCatalog } from '../../services/catalog'
+import { prepareImage, IMAGE_ACCEPT } from '../../utils/media'
+import { cleanText, cleanMultiline } from '../../utils/sanitize'
+import { validateArtistName } from '../../utils/validation'
+import { ARTIST_MAX, BIO_MAX } from '../../config/constants'
 
-const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
+const NAME_MAX = 40
 
-async function uploadAvatarToR2(file, userId) {
-  const ext = file.name.split('.').pop().toLowerCase()
-  const key = `avatars/${userId}/profile.${ext}`
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 30000)
+/** R2 key of an avatar we uploaded earlier (so it can be removed when replaced). */
+function ownAvatarKey(url, uid) {
   try {
-    const res = await fetch(`${WORKER_URL}/${key}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': file.type, 'X-User-Id': userId },
-      body: file,
-      signal: controller.signal
-    })
-    clearTimeout(timeout)
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(err.error || `Upload failed (${res.status})`)
-    }
-    const data = await res.json()
-    return data.url
-  } catch (err) {
-    clearTimeout(timeout)
-    throw err
+    const key = decodeURIComponent(new URL(url).pathname.replace(/^\//, ''))
+    return key.indexOf(`avatars/${uid}/`) === 0 ? key : null
+  } catch {
+    return null
   }
 }
 
@@ -37,108 +30,146 @@ export default function EditProfileModal({ profile, onClose }) {
   const { user } = useAuth()
   const toast = useToast()
   const [displayName, setDisplayName] = useState(profile?.displayName || '')
+  const [artistName, setArtistName] = useState(profile?.artistName || '')
   const [bio, setBio] = useState(profile?.bio || '')
-  const [photoFile, setPhotoFile] = useState(null)
+  const [photo, setPhoto] = useState(null) // prepared image { blob, mime, ext }
   const [photoPreview, setPhotoPreview] = useState(null)
+  const [preparing, setPreparing] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [errors, setErrors] = useState({})
 
-  function handlePhotoSelect(e) {
-    const file = e.target.files[0]
+  useEffect(() => {
+    if (!photo) { setPhotoPreview(null); return undefined }
+    const u = URL.createObjectURL(photo.blob)
+    setPhotoPreview(u)
+    return () => URL.revokeObjectURL(u)
+  }, [photo])
+
+  async function handlePhotoSelect(e) {
+    const file = e.target.files && e.target.files[0]
+    e.target.value = ''
     if (!file) return
-    if (!file.type.startsWith('image/')) { toast.error('Please select an image file.'); return }
-    if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5 MB.'); return }
-    setPhotoFile(file)
-    setPhotoPreview(URL.createObjectURL(file))
+    setPreparing(true)
+    try {
+      // Square-ish avatars never need more than 512px; this keeps profile pages light.
+      setPhoto(await prepareImage(file, { maxSize: 512, keepUnder: 200 * 1024 }))
+    } catch (err) {
+      toast.error(err.message || 'Please select an image file.')
+    } finally {
+      setPreparing(false)
+    }
   }
 
   async function handleSave(e) {
     e.preventDefault()
-    if (!displayName.trim()) { toast.error('Display name is required.'); return }
-    if (displayName.trim().length < 2) { toast.error('Display name must be at least 2 characters.'); return }
+    const name = cleanText(displayName, NAME_MAX)
+    const artist = cleanText(artistName, ARTIST_MAX)
+    const errs = {}
+    if (!name) errs.displayName = 'Display name is required.'
+    else if (name.length < 2) errs.displayName = 'Display name must be at least 2 characters.'
+    if (artist) {
+      const a = validateArtistName(artist)
+      if (a) errs.artistName = a
+    }
+    setErrors(errs)
+    if (Object.keys(errs).length) return
+
     setLoading(true)
+    let uploaded = null
     try {
       let photoURL = profile?.photoURL || null
-
-      if (photoFile) {
-        photoURL = await uploadAvatarToR2(photoFile, user.uid)
+      if (photo) {
+        uploaded = await uploadFile(photo.blob, `avatars/${user.uid}/profile-${Date.now()}.${photo.ext}`, {
+          contentType: photo.mime, userId: user.uid,
+        })
+        photoURL = uploaded.url
       }
 
       const updates = {
-        displayName: displayName.trim(),
-        bio: bio.trim().slice(0, 200),
-        photoURL
+        displayName: name,
+        artistName: artist,
+        bio: cleanMultiline(bio, BIO_MAX),
+        photoURL,
       }
 
       await updateDoc(doc(db, 'users', user.uid), updates)
-      await updateProfile(auth.currentUser, { displayName: displayName.trim(), photoURL: photoURL || undefined })
+      await updateProfile(auth.currentUser, { displayName: name, photoURL: photoURL || undefined }).catch(() => {})
+
+      // Remove the previous avatar file once the new one is saved.
+      if (uploaded && profile?.photoURL) {
+        const oldKey = ownAvatarKey(profile.photoURL, user.uid)
+        if (oldKey && oldKey !== uploaded.key) deleteR2File(oldKey)
+      }
+      invalidateCatalog(`user:${user.uid}`)
+      invalidateCatalog('artists')
 
       toast.success('Profile updated!')
       onClose()
     } catch (err) {
-      toast.error('Failed to update profile. Try again.')
       console.error(err)
+      if (uploaded && uploaded.key) deleteR2File(uploaded.key)
+      toast.error(err && err.message && !err.code ? err.message : 'Failed to update profile. Try again.')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="modal-overlay center" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
+    <div className="modal-overlay center" onClick={e => e.target === e.currentTarget && !loading && onClose()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Edit profile">
         <div className="modal-header">
           <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '0.95rem', letterSpacing: '0.08em' }}>Edit Profile</h3>
-          <button className="btn btn-icon btn-ghost" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="btn btn-icon btn-ghost" onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
         <div className="modal-body">
           <form onSubmit={handleSave}>
             {/* Avatar */}
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.5rem' }}>
               <div style={{ position: 'relative' }}>
-                <img
-                  src={photoPreview || profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName||'U')}&background=1a1a2e&color=00aaff&bold=true&size=80`}
-                  className="avatar avatar-xl"
-                  alt="Avatar"
-                  style={{ border: '3px solid var(--neon-blue)' }}
-                />
+                {photoPreview
+                  ? <img src={photoPreview} className="avatar avatar-xl" alt="New profile picture" style={{ border: '3px solid var(--neon-blue)' }} />
+                  : <Avatar src={profile?.photoURL} name={artistName || displayName} size={80} priority className="avatar-xl avatar--ring" />}
                 <label
                   htmlFor="avatar-upload"
-                  style={{
-                    position: 'absolute', bottom: 2, right: 2,
-                    width: 28, height: 28, borderRadius: '50%',
-                    background: 'var(--neon-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    cursor: 'pointer', border: '2px solid var(--bg-primary)'
-                  }}
+                  className="avatar-edit-btn"
+                  aria-label="Change profile picture"
                 >
-                  <Camera size={14} color="#fff" />
+                  {preparing ? <span className="spinner spinner--sm" /> : <Camera size={14} color="#fff" />}
                 </label>
-                <input id="avatar-upload" type="file" accept="image/*" style={{ display: 'none' }} onChange={handlePhotoSelect} />
+                <input id="avatar-upload" type="file" accept={IMAGE_ACCEPT} style={{ display: 'none' }} onChange={handlePhotoSelect} />
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Display Name</label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={e => setDisplayName(e.target.value)}
-                maxLength={40}
-                required
-              />
+              <label className="form-label" htmlFor="ep-name">Display Name</label>
+              <input id="ep-name" type="text" value={displayName} onChange={e => setDisplayName(e.target.value)} maxLength={NAME_MAX} required />
+              {errors.displayName && <p className="field-error">{errors.displayName}</p>}
             </div>
 
             <div className="form-group">
-              <label className="form-label">Bio</label>
-              <textarea
-                value={bio}
-                onChange={e => setBio(e.target.value)}
-                placeholder="Tell the community about yourself…"
-                rows={3}
-                maxLength={200}
+              <label className="form-label" htmlFor="ep-artist">Artist name</label>
+              <input
+                id="ep-artist" type="text" value={artistName} onChange={e => setArtistName(e.target.value)} maxLength={ARTIST_MAX}
+                placeholder="The name your music is released under"
               />
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{bio.length}/200</span>
+              <p className="field-hint">Shown as the title of your artist page and pre-filled when you upload. Leave empty to use your display name.</p>
+              {errors.artistName && <p className="field-error">{errors.artistName}</p>}
             </div>
 
-            <button className="btn btn-primary w-full" type="submit" disabled={loading}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="ep-bio">Bio</label>
+              <textarea
+                id="ep-bio"
+                value={bio}
+                onChange={e => setBio(e.target.value)}
+                placeholder="Tell listeners about yourself and your music…"
+                rows={3}
+                maxLength={BIO_MAX}
+              />
+              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{bio.length}/{BIO_MAX}</span>
+            </div>
+
+            <button className="btn btn-primary w-full" type="submit" disabled={loading || preparing}>
               {loading ? <span className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }} /> : 'Save Changes'}
             </button>
           </form>

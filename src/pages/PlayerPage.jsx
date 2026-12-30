@@ -1,412 +1,358 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import { doc, updateDoc, increment, onSnapshot } from 'firebase/firestore'
 import { db } from '../firebase/config'
-import { usePlayer } from '../contexts/PlayerContext'
+import { usePlayerActions, usePlayerState } from '../contexts/PlayerContext'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import { useUI } from '../contexts/UIContext'
+import { useSettings } from '../contexts/SettingsContext'
 import CommentsSection from '../components/audio/CommentsSection'
 import LikeButton from '../components/audio/LikeButton'
-import ReportModal from '../components/ui/ReportModal'
-import ConfirmModal from '../components/ui/ConfirmModal'
-import { deleteAudioPost } from '../utils/deleteAudioPost'
+import TrackMenu from '../components/audio/TrackMenu'
+import TrackRow from '../components/audio/TrackRow'
+import SeekBar from '../components/audio/SeekBar'
+import Artwork from '../components/common/Artwork'
+import Avatar from '../components/common/Avatar'
+import ArtistLink, { artistPath } from '../components/common/ArtistLink'
+import { fetchAlbumTracks } from '../services/catalog'
+import { getArtistName, formatReleaseDate, tsToDate } from '../utils/tracks'
+import { formatDuration } from '../utils/media'
+import { shareUrls, shareWithToast } from '../utils/share'
 import {
-  Play, Pause, SkipBack, SkipForward, Volume2, VolumeX,
-  RotateCcw, Share2, Flag, ChevronLeft, Trash2, Music
+  Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Share2, ChevronLeft,
+  Shuffle, Repeat, Repeat1, ListMusic, ListPlus, Loader2, RotateCcw, Disc3, EyeOff, TriangleAlert,
 } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
 
-function formatTime(s) {
-  if (!s || isNaN(s)) return '0:00'
-  const m = Math.floor(s / 60)
-  const sec = Math.floor(s % 60)
-  return `${m}:${sec.toString().padStart(2, '0')}`
-}
-
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+// Deterministic decorative bars (no Math.random during render).
+const WAVE = Array.from({ length: 24 }, (_, i) => 6 + Math.round(Math.abs(Math.sin(i * 0.8)) * 14 + ((i * 7) % 5) * 2))
+const WaveformViz = memo(function WaveformViz({ playing }) {
+  return (
+    <div className={`waveform ${playing ? 'playing' : ''}`} aria-hidden="true">
+      {WAVE.map((h, i) => <div key={i} className="wave-bar" style={{ height: h, animationDelay: `${(i % 4) * 0.1}s` }} />)}
+    </div>
+  )
+})
 
 export default function PlayerPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { user, isOwner } = useAuth()
+  const location = useLocation()
+  const { user, isOwner, loading: authLoading } = useAuth()
   const toast = useToast()
+  const { openAuth, openAddToPlaylist, openQueue } = useUI()
+  const { liteMode, lowData } = useSettings()
   const {
-    track, playing, progress, currentTime, duration,
-    volume, speed, audioRef,
-    loadTrack, togglePlay, seek, changeVolume, changeSpeed, next, prev
-  } = usePlayer()
+    track, playing, buffering, error, shuffle, repeat, volume, muted, speed, volumeSupported, queue,
+  } = usePlayerState()
+  const {
+    loadTrack, playTrack, togglePlay, next, prev, toggleShuffle, cycleRepeat,
+    changeVolume, toggleMute, changeSpeed, retry,
+  } = usePlayerActions()
 
   const [post, setPost] = useState(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
-  const [showReport, setShowReport] = useState(false)
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [isMuted, setIsMuted] = useState(false)
-  const [prevVolume, setPrevVolume] = useState(1)
+  const [loadError, setLoadError] = useState('')
+  const [albumTracks, setAlbumTracks] = useState([])
   const [showSpeeds, setShowSpeeds] = useState(false)
-  const [playRegistered, setPlayRegistered] = useState(false)
+  const playRegistered = useRef(false)
+  const commentsRef = useRef(null)
 
-  // Load post
+  // Load post (realtime). Errors (deleted, hidden, offline) never leave a spinner.
   useEffect(() => {
-    const ref = doc(db, 'audioPosts', id)
-    const unsub = onSnapshot(ref, snap => {
-      if (!snap.exists() || snap.data().hidden) {
+    setLoading(true)
+    setNotFound(false)
+    setLoadError('')
+    playRegistered.current = false
+    const unsub = onSnapshot(doc(db, 'audioPosts', id), snap => {
+      const data = snap.exists() ? { id: snap.id, ...snap.data() } : null
+      const mine = data && user && data.uid === user.uid
+      if (!data || (data.hidden && !mine && !isOwner)) {
         setNotFound(true)
-        setLoading(false)
-        return
+        setPost(null)
+      } else {
+        setPost(data)
+        setNotFound(false)
       }
-      setPost({ id: snap.id, ...snap.data() })
+      setLoading(false)
+    }, err => {
+      if (err && err.code === 'permission-denied') setNotFound(true)
+      else setLoadError('Could not load this song. Check your connection and try again.')
       setLoading(false)
     })
     return unsub
-  }, [id])
+  }, [id, user, isOwner])
 
-  // Load into player when post is ready
+  // Album context (for "more from this album" and as the play queue)
+  const albumId = post ? post.albumId : null
+  const postUid = post ? post.uid : null
   useEffect(() => {
-    if (!post) return
-    if (track?.id !== post.id) {
-      loadTrack({
-        id: post.id,
-        title: post.title,
-        creatorName: post.creatorName,
-        photoURL: post.creatorPhotoURL,
-        coverURL: post.coverURL || null,
-        audioURL: post.audioURL
-      })
-    }
-  }, [post?.id])
+    if (!albumId) { setAlbumTracks([]); return undefined }
+    let cancelled = false
+    const ownerUid = user && user.uid === postUid ? user.uid : null
+    fetchAlbumTracks(albumId, { ownerUid })
+      .then(list => { if (!cancelled) setAlbumTracks(list) })
+      .catch(() => { if (!cancelled) setAlbumTracks([]) })
+    return () => { cancelled = true }
+  }, [albumId, postUid, user])
 
-  // Register play count once
+  // Have the song ready in the player when nothing else is loaded (never interrupts other music)
+  const postId = post ? post.id : null
   useEffect(() => {
-    if (playing && post && !playRegistered) {
-      setPlayRegistered(true)
+    if (post && !track) loadTrack(post, albumTracks.length ? albumTracks : [post])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postId])
+
+  const isThisTrack = !!track && track.id === id
+
+  // Play count: the existing rules only allow the uploader (or an admin) to
+  // update a post, so other listeners' increments would be refused — skip them.
+  useEffect(() => {
+    if (!post || !isThisTrack || !playing || playRegistered.current) return
+    playRegistered.current = true
+    if (user && (user.uid === post.uid || isOwner)) {
       updateDoc(doc(db, 'audioPosts', id), { playCount: increment(1) }).catch(() => {})
     }
-  }, [playing, post, playRegistered, id])
+  }, [playing, isThisTrack, post, user, isOwner, id])
 
-  function handleProgressClick(e) {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const ratio = (e.clientX - rect.left) / rect.width
-    seek(Math.max(0, Math.min(1, ratio)))
-  }
-
-  function handleReplay() {
-    seek(0)
-    if (!playing) togglePlay()
-  }
-
-  function toggleMute() {
-    if (isMuted) {
-      changeVolume(prevVolume)
-      setIsMuted(false)
-    } else {
-      setPrevVolume(volume)
-      changeVolume(0)
-      setIsMuted(true)
+  // Scroll to comments when opened from a card's comment button
+  useEffect(() => {
+    if (post && location.hash === '#comments' && commentsRef.current) {
+      try { commentsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) } catch { commentsRef.current.scrollIntoView() }
     }
-  }
+  }, [post, location.hash])
 
-  async function handleDelete() {
-    setDeleting(true)
-    await deleteAudioPost(post, {
-      onSuccess: () => {
-        toast.success('Audio deleted.')
-        loadTrack(null)
-        navigate('/')
-      },
-      onError: msg => {
-        toast.error(msg)
-        setDeleting(false)
-        setShowDeleteConfirm(false)
-      }
-    })
+  const queueForPost = useMemo(() => (albumTracks.length ? albumTracks : (post ? [post] : [])), [albumTracks, post])
+
+  function handleMainPlay() {
+    if (isThisTrack) togglePlay()
+    else if (post) playTrack(post, queueForPost)
   }
 
   function handleShare() {
-    const url = window.location.href
-    if (navigator.share) {
-      navigator.share({ title: post?.title, url }).catch(() => {})
-    } else {
-      navigator.clipboard.writeText(url).then(() => toast.success('Link copied!'))
-    }
+    if (!post) return
+    const artist = getArtistName(post)
+    shareWithToast(toast, { title: post.title, text: artist ? `${post.title} — ${artist}` : post.title, url: shareUrls.track(post.id) })
   }
 
-  if (loading) {
+  // A hidden song is only readable by its owner: wait for sign-in to settle
+  // before saying "not found".
+  if (loading || (notFound && authLoading)) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
+      <div className="page-center">
         <div className="spinner" />
       </div>
     )
   }
 
-  if (notFound) {
+  if (loadError) {
     return (
-      <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-        <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>🔇</div>
-        <h2 style={{ fontFamily: 'var(--font-brand)', marginBottom: '0.5rem' }}>Sound not found</h2>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>This audio may have been removed.</p>
+      <div className="empty-state">
+        <TriangleAlert size={36} />
+        <h2>Connection problem</h2>
+        <p>{loadError}</p>
+        <button className="btn btn-primary" onClick={() => window.location.reload()}><RotateCcw size={14} /> Retry</button>
+      </div>
+    )
+  }
+
+  if (notFound || !post) {
+    return (
+      <div className="empty-state">
+        <div className="empty-state__emoji">🔇</div>
+        <h2>Song not found</h2>
+        <p>This audio may have been removed.</p>
         <button className="btn btn-ghost" onClick={() => navigate('/')}>← Back home</button>
       </div>
     )
   }
 
-  const isThisTrack = track?.id === id
+  const artist = getArtistName(post)
+  const release = formatReleaseDate(post.releaseDate)
+  const created = tsToDate(post.createdAt)
+  const showPause = isThisTrack && (playing || buffering)
+  const thisError = isThisTrack ? error : null
+  const RepeatIcon = repeat === 'one' ? Repeat1 : Repeat
+  const multiple = isThisTrack && queue.length > 1
 
   return (
     <div className="dj-player page-enter">
-      {/* Back button */}
-      <button
-        className="btn btn-ghost"
-        style={{ marginBottom: '1rem', padding: '0.4rem 0.75rem', fontSize: '0.82rem' }}
-        onClick={() => navigate(-1)}
-      >
+      <button className="btn btn-ghost back-btn" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>
         <ChevronLeft size={16} /> Back
       </button>
 
-      {/* Artwork */}
-      <div className="container">
-        <div className={`dj-player__artwork ${playing && isThisTrack ? 'playing' : ''}`} style={{ marginBottom: '1.5rem' }}>
-          {post.coverURL
-            ? <img src={post.coverURL} alt={post.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-secondary) 100%)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '1rem' }}>
-                <Music size={60} style={{ color: 'var(--neon-blue)', opacity: 0.7 }} />
-                <WaveformViz playing={playing && isThisTrack} />
-              </div>
-          }
-        </div>
+      <div className="player-layout">
+        <section className="player-main">
+          <div className={`dj-player__artwork ${playing && isThisTrack && !liteMode ? 'playing' : ''}`}>
+            {post.coverURL
+              ? <Artwork src={post.coverURL} alt={post.title} priority rounded="none" className="dj-player__art-img" />
+              : (
+                <div className="dj-player__art-fallback">
+                  <Disc3 size={60} />
+                  {!liteMode && !lowData && <WaveformViz playing={playing && isThisTrack} />}
+                </div>
+              )}
+          </div>
 
-        {/* Title & creator */}
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h1 style={{ fontFamily: 'var(--font-ui)', fontSize: '1.2rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-            {post.title}
-          </h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <img
-              src={post.creatorPhotoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(post.creatorName||'U')}&background=1a1a2e&color=00aaff&bold=true`}
-              className="avatar avatar-sm"
-              alt={post.creatorName}
-              style={{ cursor: 'pointer' }}
-              onClick={() => navigate(`/profile/${post.uid}`)}
-            />
-            <div>
-              <div
-                style={{ fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
-                onClick={() => navigate(`/profile/${post.uid}`)}
-              >
-                {post.creatorName}
-              </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                {post.createdAt?.toDate ? formatDistanceToNow(post.createdAt.toDate(), { addSuffix: true }) : ''}
-                {post.category && <> · <span className="badge badge-blue" style={{ padding: '0.05rem 0.4rem' }}>{post.category}</span></>}
-              </div>
+          {post.hidden && (
+            <div className="notice notice--warning"><EyeOff size={14} /> This song is hidden by a moderator. Only you can see it.</div>
+          )}
+
+          <div className="player-titles">
+            <h1 className="player-title">{post.title}</h1>
+            <div className="player-artist">
+              {artist && <ArtistLink uid={post.uid} name={artist} className="player-artist__name" />}
+              {post.albumId && post.albumName && (
+                <>
+                  {artist && <span className="dot-sep" aria-hidden="true">·</span>}
+                  <Link to={`/album/${post.albumId}`} className="album-link"><Disc3 size={12} /> {post.albumName}</Link>
+                </>
+              )}
+            </div>
+            <div className="player-meta">
+              {release && <span>Released {release}</span>}
+              {!release && created && <span>{formatDistanceToNow(created, { addSuffix: true })}</span>}
+              {post.genre && <span className="badge badge-green">{post.genre}</span>}
+              {post.category && <span className="badge badge-blue">{post.category}</span>}
             </div>
           </div>
-        </div>
 
-        {/* Progress bar */}
-        <div style={{ marginBottom: '0.5rem' }}>
-          <div
-            className="dj-player__progress"
-            onClick={handleProgressClick}
-            style={{ cursor: 'pointer', marginBottom: '0.4rem' }}
-          >
-            <div
-              className="dj-player__progress-fill"
-              style={{ width: isThisTrack ? `${progress * 100}%` : '0%' }}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            <span>{isThisTrack ? formatTime(currentTime) : '0:00'}</span>
-            <span>{formatTime(post.duration)}</span>
-          </div>
-        </div>
-
-        {/* Main controls */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
-          <button
-            className="btn btn-icon btn-ghost"
-            onClick={handleReplay}
-            aria-label="Replay"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <RotateCcw size={20} />
-          </button>
-
-          <button
-            className="btn btn-icon btn-ghost"
-            onClick={prev}
-            aria-label="Previous"
-            style={{ width: 44, height: 44, color: 'var(--text-secondary)' }}
-          >
-            <SkipBack size={22} />
-          </button>
-
-          {/* Big play/pause */}
-          <button
-            onClick={togglePlay}
-            aria-label={playing ? 'Pause' : 'Play'}
-            style={{
-              width: 72, height: 72,
-              borderRadius: '50%',
-              background: 'linear-gradient(135deg, var(--electric) 0%, var(--neon-blue-bright) 100%)',
-              border: 'none', cursor: 'pointer',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: playing ? '0 0 40px rgba(0,200,255,0.6)' : '0 0 20px rgba(0,150,255,0.3)',
-              transition: 'all 0.2s',
-              flexShrink: 0
-            }}
-          >
-            {playing && isThisTrack
-              ? <Pause size={28} color="#fff" />
-              : <Play  size={28} color="#fff" style={{ marginLeft: 3 }} />
-            }
-          </button>
-
-          <button
-            className="btn btn-icon btn-ghost"
-            onClick={next}
-            aria-label="Next"
-            style={{ width: 44, height: 44, color: 'var(--text-secondary)' }}
-          >
-            <SkipForward size={22} />
-          </button>
-
-          {/* Speed */}
-          <div style={{ position: 'relative' }}>
-            <button
-              className="btn btn-icon btn-ghost"
-              onClick={() => setShowSpeeds(!showSpeeds)}
-              aria-label="Playback speed"
-              style={{ color: speed !== 1 ? 'var(--neon-blue)' : 'var(--text-secondary)', fontSize: '0.65rem', fontFamily: 'var(--font-ui)', fontWeight: 700, width: 44, height: 44, borderRadius: '50%' }}
-            >
-              {speed}×
-            </button>
-            {showSpeeds && (
-              <>
-                <div style={{ position: 'fixed', inset: 0, zIndex: 100 }} onClick={() => setShowSpeeds(false)} />
-                <div style={{ position: 'absolute', bottom: '120%', left: '50%', transform: 'translateX(-50%)', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 10, padding: '0.5rem', zIndex: 101, display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 70 }}>
-                  {SPEEDS.map(s => (
-                    <button
-                      key={s}
-                      onClick={() => { changeSpeed(s); setShowSpeeds(false) }}
-                      style={{
-                        padding: '0.4rem 0.75rem',
-                        borderRadius: 6, border: 'none', background: speed === s ? 'var(--accent-glow)' : 'transparent',
-                        color: speed === s ? 'var(--neon-blue)' : 'var(--text-secondary)',
-                        fontSize: '0.85rem', fontFamily: 'var(--font-ui)', fontWeight: 600, cursor: 'pointer'
-                      }}
-                    >
-                      {s}×
-                    </button>
-                  ))}
+          {/* Progress */}
+          <div className="player-seek">
+            {isThisTrack
+              ? <SeekBar fallbackDuration={post.duration} />
+              : (
+                <div className="seekbar seekbar--static">
+                  <div className="seekbar__rail"><div className="seekbar__track" /></div>
+                  <div className="seekbar__times"><span>0:00</span><span>{formatDuration(post.duration) || '--:--'}</span></div>
                 </div>
-              </>
-            )}
+              )}
           </div>
-        </div>
 
-        {/* Volume */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-          <button className="btn" style={{ padding: 0, color: 'var(--text-secondary)' }} onClick={toggleMute}>
-            {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
-          <input
-            type="range"
-            min={0} max={1} step={0.02}
-            value={isMuted ? 0 : volume}
-            onChange={e => { changeVolume(parseFloat(e.target.value)); setIsMuted(false) }}
-            style={{
-              flex: 1,
-              background: `linear-gradient(90deg, var(--neon-blue) ${(isMuted ? 0 : volume) * 100}%, var(--bg-surface) ${(isMuted ? 0 : volume) * 100}%)`
-            }}
-            aria-label="Volume"
-          />
-        </div>
-
-        {/* Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', marginBottom: '1.5rem', border: '1px solid var(--border)' }}>
-          <LikeButton audioId={id} likeCount={post.likeCount || 0} size="lg" postOwnerId={post.uid} postTitle={post.title} />
-          <button
-            className="btn"
-            style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', gap: '0.4rem' }}
-            onClick={handleShare}
-          >
-            <Share2 size={17} /> Share
-          </button>
-          {user && user.uid !== post.uid && (
-            <button
-              className="btn"
-              style={{ color: 'var(--text-muted)', fontSize: '0.78rem', gap: '0.35rem' }}
-              onClick={() => setShowReport(true)}
-            >
-              <Flag size={14} /> Report
-            </button>
+          {thisError && (
+            <div className={`notice ${thisError.fatal ? 'notice--error' : 'notice--info'}`} role="status">
+              {thisError.fatal ? <TriangleAlert size={14} /> : <Loader2 size={14} className="spin" />}
+              <span>{thisError.message}</span>
+              {thisError.fatal && <button className="btn btn-ghost btn-sm" onClick={retry}><RotateCcw size={12} /> Retry</button>}
+            </div>
           )}
-          {user && (user.uid === post.uid || isOwner) && (
-            <button
-              className="btn btn-danger"
-              style={{ fontSize: '0.78rem', gap: '0.35rem', padding: '0.35rem 0.65rem' }}
-              onClick={() => setShowDeleteConfirm(true)}
-            >
-              <Trash2 size={14} /> Delete
-            </button>
-          )}
-        </div>
 
-        {/* Description */}
-        {post.description && (
-          <div style={{ marginBottom: '1.5rem', padding: '1rem', background: 'var(--bg-card)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>{post.description}</p>
-            {post.tags?.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', marginTop: '0.75rem' }}>
-                {post.tags.map(tag => (
-                  <span key={tag} style={{ fontSize: '0.7rem', padding: '0.15rem 0.45rem', borderRadius: 10, background: 'rgba(0,100,255,0.1)', color: 'var(--neon-blue)', border: '1px solid rgba(0,100,255,0.2)' }}>
-                    #{tag}
-                  </span>
-                ))}
+          {/* Main controls */}
+          <div className="player-controls">
+            <button className={`btn btn-icon btn-ghost ${shuffle ? 'is-active' : ''}`} onClick={toggleShuffle} aria-pressed={shuffle} aria-label="Shuffle" disabled={!isThisTrack}>
+              <Shuffle size={18} />
+            </button>
+            <button className="btn btn-icon btn-ghost player-controls__skip" onClick={prev} aria-label="Previous" disabled={!isThisTrack}>
+              <SkipBack size={22} />
+            </button>
+            <button className={`player-play ${showPause ? 'is-playing' : ''}`} onClick={handleMainPlay} aria-label={showPause ? 'Pause' : 'Play'}>
+              {isThisTrack && buffering && !playing
+                ? <Loader2 size={28} className="spin" />
+                : showPause ? <Pause size={28} /> : <Play size={28} style={{ marginLeft: 3 }} />}
+            </button>
+            <button className="btn btn-icon btn-ghost player-controls__skip" onClick={next} aria-label="Next" disabled={!multiple}>
+              <SkipForward size={22} />
+            </button>
+            <button className={`btn btn-icon btn-ghost ${repeat !== 'off' ? 'is-active' : ''}`} onClick={cycleRepeat} aria-label={`Repeat: ${repeat}`} disabled={!isThisTrack}>
+              <RepeatIcon size={18} />
+            </button>
+          </div>
+
+          {!isThisTrack && track && (
+            <p className="player-hint">Now playing: <strong>{track.title}</strong>. Press play to switch to this song.</p>
+          )}
+
+          <div className="player-secondary">
+            {volumeSupported ? (
+              <div className="player-volume">
+                <button className="btn btn-icon btn-ghost" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
+                  {muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                </button>
+                <input
+                  type="range" min={0} max={1} step={0.02}
+                  value={muted ? 0 : volume}
+                  onChange={e => changeVolume(parseFloat(e.target.value))}
+                  style={{ background: `linear-gradient(90deg, var(--neon-blue) ${(muted ? 0 : volume) * 100}%, var(--bg-surface) ${(muted ? 0 : volume) * 100}%)` }}
+                  aria-label="Volume"
+                />
               </div>
-            )}
+            ) : <span className="player-volume-note">Use your device buttons to change volume</span>}
+
+            <div className="player-secondary__btns">
+              <div className="speed-picker">
+                <button className={`btn btn-ghost btn-sm ${speed !== 1 ? 'is-active' : ''}`} onClick={() => setShowSpeeds(s => !s)} aria-label="Playback speed" aria-expanded={showSpeeds}>
+                  {speed}×
+                </button>
+                {showSpeeds && (
+                  <>
+                    <div className="click-away" onClick={() => setShowSpeeds(false)} />
+                    <div className="speed-picker__menu" role="menu">
+                      {SPEEDS.map(s => (
+                        <button key={s} role="menuitemradio" aria-checked={speed === s} className={speed === s ? 'active' : ''} onClick={() => { changeSpeed(s); setShowSpeeds(false) }}>
+                          {s}×
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              <button className="btn btn-ghost btn-sm" onClick={openQueue} aria-label="Open queue"><ListMusic size={16} /> Queue</button>
+            </div>
           </div>
-        )}
 
-        {/* Comments */}
-        <div className="neon-divider" />
-        <div style={{ paddingTop: '1rem', paddingBottom: '2rem' }}>
-          <CommentsSection audioId={id} ownerId={post.uid} audioTitle={post.title} />
-        </div>
+          {/* Actions */}
+          <div className="player-actions">
+            <LikeButton audioId={id} likeCount={post.likeCount || 0} size="lg" postOwnerId={post.uid} postTitle={post.title} checkOnMount onRequireAuth={() => openAuth('Sign in to like songs.')} />
+            <button className="btn" onClick={() => (user ? openAddToPlaylist(post) : openAuth('Sign in to save songs to your playlists.'))}>
+              <ListPlus size={17} /> Save
+            </button>
+            <button className="btn" onClick={handleShare}><Share2 size={17} /> Share</button>
+            <TrackMenu inline track={post} onDeleted={() => navigate(artistPath(post.uid))} onUpdated={updated => setPost(p => ({ ...p, ...updated }))} />
+          </div>
+
+          <Link to={artistPath(post.uid)} className="uploader-chip">
+            <Avatar src={post.creatorPhotoURL} name={post.creatorName || artist} size={32} />
+            <span>
+              <small>Uploaded by</small>
+              <strong>{post.creatorName || artist}</strong>
+            </span>
+          </Link>
+        </section>
+
+        <section className="player-details">
+          {(post.description || post.tags?.length > 0) && (
+            <div className="panel">
+              {post.description && <p className="panel__text">{post.description}</p>}
+              {post.tags?.length > 0 && (
+                <div className="audio-card__tags">
+                  {post.tags.map(tag => <span key={tag} className="tag">#{tag}</span>)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {albumTracks.length > 1 && (
+            <div className="panel">
+              <div className="panel__head">
+                <h2 className="panel__title"><Disc3 size={14} /> From {post.albumName || 'this album'}</h2>
+                <Link to={`/album/${post.albumId}`} className="panel__link">View album</Link>
+              </div>
+              {albumTracks.map((t, i) => (
+                <TrackRow key={t.id} track={t} list={albumTracks} index={t.trackNumber || i + 1} showArt={false} />
+              ))}
+            </div>
+          )}
+
+          <div className="neon-divider" />
+          <div id="comments" ref={commentsRef} className="player-comments">
+            <CommentsSection audioId={id} ownerId={post.uid} audioTitle={post.title} />
+          </div>
+        </section>
       </div>
-
-      {showReport && (
-        <ReportModal
-          target={{ type: 'audio', id }}
-          onClose={() => setShowReport(false)}
-        />
-      )}
-
-      {showDeleteConfirm && (
-        <ConfirmModal
-          title="Delete Sound"
-          message={`Delete "${post.title}"? This cannot be undone and will remove the audio file permanently.`}
-          confirmLabel="Delete"
-          loading={deleting}
-          onConfirm={handleDelete}
-          onCancel={() => setShowDeleteConfirm(false)}
-        />
-      )}
-    </div>
-  )
-}
-
-function WaveformViz({ playing }) {
-  const bars = Array.from({ length: 24 }, (_, i) => ({
-    h: 4 + Math.sin(i * 0.8) * 12 + Math.random() * 8
-  }))
-  return (
-    <div className={`waveform ${playing ? 'playing' : ''}`}>
-      {bars.map((b, i) => (
-        <div key={i} className="wave-bar" style={{ height: b.h, animationDelay: `${(i % 4) * 0.1}s` }} />
-      ))}
     </div>
   )
 }

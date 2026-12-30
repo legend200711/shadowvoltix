@@ -1,39 +1,9 @@
-import { useRef, useEffect } from 'react'
-import { usePlayer } from '../../contexts/PlayerContext'
+import { usePlayerActions } from '../../contexts/PlayerContext'
 
+// The single, persistent audio element. It is always mounted (even with no
+// track) so playback can start synchronously inside a tap — required by iOS
+// Safari and other mobile browsers. All behaviour lives in PlayerContext.
 export default function AudioEngine() {
-  const {
-    track, audioRef,
-    onTimeUpdate, onLoadedMetadata, onEnded,
-    play, volume, speed
-  } = usePlayer()
-
-  // Sync volume and speed whenever they change
-  useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = volume
-      audioRef.current.playbackRate = speed
-    }
-  }, [volume, speed, audioRef])
-
-  // Auto-play when track changes (only after user action)
-  useEffect(() => {
-    if (track?.audioURL && audioRef.current) {
-      audioRef.current.load()
-    }
-  }, [track?.audioURL, audioRef])
-
-  if (!track) return null
-
-  return (
-    <audio
-      ref={audioRef}
-      src={track.audioURL}
-      preload="metadata"
-      onTimeUpdate={onTimeUpdate}
-      onLoadedMetadata={onLoadedMetadata}
-      onEnded={onEnded}
-      style={{ display: 'none' }}
-    />
-  )
+  const { registerAudio } = usePlayerActions()
+  return <audio ref={registerAudio} preload="metadata" style={{ display: 'none' }} aria-hidden="true" />
 }

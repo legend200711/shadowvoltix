@@ -2,31 +2,41 @@ import { useState, useEffect } from 'react'
 import { collection, query, where, orderBy, limit, onSnapshot, doc, updateDoc } from 'firebase/firestore'
 import { db } from '../firebase/config'
 import { useAuth } from '../contexts/AuthContext'
+import { useUI } from '../contexts/UIContext'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Heart, MessageCircle, Flag, CheckCheck } from 'lucide-react'
+import { Bell, Heart, MessageCircle, Flag, CheckCheck, LogIn, RotateCcw } from 'lucide-react'
 import { formatDistanceToNow } from 'date-fns'
-import TopBar from '../components/layout/TopBar'
 
 export default function NotificationsPage() {
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
+  const { openAuth } = useUI()
   const navigate = useNavigate()
   const [notifications, setNotifications] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const uid = user ? user.uid : null
 
   useEffect(() => {
-    if (!user) { setLoading(false); return }
+    if (!uid) { setNotifications([]); setLoading(false); return undefined }
+    setLoading(true)
+    setError(false)
     const q = query(
       collection(db, 'notifications'),
-      where('recipientUid', '==', user.uid),
+      where('recipientUid', '==', uid),
       orderBy('createdAt', 'desc'),
       limit(50)
     )
     const unsub = onSnapshot(q, snap => {
       setNotifications(snap.docs.map(d => ({ id: d.id, ...d.data() })))
       setLoading(false)
+    }, err => {
+      console.error('[Notifications] listener error:', err && err.code)
+      setError(true)
+      setLoading(false)
     })
     return unsub
-  }, [user])
+  }, [uid, reloadKey])
 
   async function markAllRead() {
     const unread = notifications.filter(n => !n.read)
@@ -44,9 +54,8 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="page-enter">
-      <TopBar />
-      <div className="container" style={{ paddingTop: '1rem' }}>
+    <div className="page">
+      <div>
         <div className="section-header" style={{ marginBottom: '1rem' }}>
           <span className="section-title">🔔 <span>Notifications</span></span>
           {notifications.some(n => !n.read) && (
@@ -56,16 +65,28 @@ export default function NotificationsPage() {
           )}
         </div>
 
-        {!user && (
+        {!user && authLoading && <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}><div className="spinner" /></div>}
+
+        {!user && !authLoading && (
           <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
             <Bell size={40} style={{ opacity: 0.3, marginBottom: '0.75rem' }} />
             <p>Sign in to see your notifications.</p>
+            <button type="button" className="btn btn-primary" style={{ marginTop: '1rem' }} onClick={() => openAuth('Sign in to see your notifications.')}>
+              <LogIn size={15} /> Sign in
+            </button>
           </div>
         )}
 
         {user && loading && <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}><div className="spinner" /></div>}
 
-        {user && !loading && notifications.length === 0 && (
+        {user && !loading && error && (
+          <div className="notice notice--error">
+            Could not load notifications. Check your connection.{' '}
+            <button type="button" className="link-btn" onClick={() => setReloadKey(k => k + 1)}><RotateCcw size={13} /> Retry</button>
+          </div>
+        )}
+
+        {user && !loading && !error && notifications.length === 0 && (
           <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-secondary)' }}>
             <Bell size={40} style={{ opacity: 0.3, marginBottom: '0.75rem' }} />
             <p>No notifications yet.</p>

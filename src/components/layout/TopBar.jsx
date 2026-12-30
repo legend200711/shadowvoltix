@@ -1,133 +1,102 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { LogIn, LogOut, Shield, Download, Bell, Settings, User, Library, CloudUpload, Search } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
-import { LogIn, LogOut, Settings, Shield, Download } from 'lucide-react'
-import { useState } from 'react'
-import AuthModal from '../auth/AuthModal'
+import { useUI } from '../../contexts/UIContext'
+import { useUnreadCount } from '../../contexts/NotificationsContext'
 import InstallModal from '../ui/InstallModal'
+import Avatar from '../common/Avatar'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 
-export default function TopBar({ title }) {
+export default function TopBar() {
   const { user, profile, isOwner, signOut } = useAuth()
   const toast = useToast()
+  const { openAuth, openSettings } = useUI()
+  const unreadCount = useUnreadCount()
   const navigate = useNavigate()
-  const [showAuth, setShowAuth] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
   const [showInstall, setShowInstall] = useState(false)
   const { isStandalone } = useInstallPrompt()
 
   async function handleSignOut() {
+    setShowMenu(false)
     await signOut()
     toast.info('Signed out.')
     navigate('/')
-    setShowMenu(false)
   }
+
+  const go = path => () => { setShowMenu(false); navigate(path) }
+  const name = (profile && (profile.artistName || profile.displayName)) || 'You'
 
   return (
     <>
-      <header style={{
-        position: 'sticky', top: 0, zIndex: 300,
-        background: 'rgba(10,10,20,0.97)',
-        backdropFilter: 'blur(20px)',
-        borderBottom: '1px solid var(--border)',
-        padding: '0.75rem 1rem',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between'
-      }}>
-        {/* Brand */}
-        <Link to="/" style={{ textDecoration: 'none' }}>
-          <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.75rem', fontWeight: 900, letterSpacing: '0.12em', textTransform: 'uppercase', lineHeight: 1.1 }}>
-            <span className="glow-text">ShadowVoltix</span>
-            <span style={{ color: 'var(--text-secondary)', fontWeight: 400, display: 'block', fontSize: '0.55rem', letterSpacing: '0.2em' }}>
-              AUDIO PLATFORM
-            </span>
-          </div>
+      <header className="topbar">
+        <Link to="/" className="topbar__brand" aria-label="ShadowVoltix home">
+          <span className="glow-text">ShadowVoltix</span>
+          <small>AUDIO PLATFORM</small>
         </Link>
 
-        {/* Download App — hidden when already running as installed PWA */}
-        {!isStandalone && (
-          <button
-            onClick={() => setShowInstall(true)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '0.35rem',
-              padding: '0.35rem 0.65rem',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border)',
-              background: 'rgba(0,170,255,0.07)',
-              color: 'var(--neon-blue)',
-              fontSize: '0.72rem',
-              fontFamily: 'var(--font-ui)',
-              fontWeight: 600,
-              letterSpacing: '0.04em',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-            }}
-            aria-label="Download App"
-          >
-            <Download size={12} />
-            Download App
-          </button>
-        )}
+        <div className="topbar__actions">
+          <Link to="/discover?focus=search" className="btn btn-icon btn-ghost topbar__search" aria-label="Search">
+            <Search size={18} />
+          </Link>
 
-        {/* Right side */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {!isStandalone && (
+            <button className="topbar__install" onClick={() => setShowInstall(true)} aria-label="Install the app">
+              <Download size={12} />
+              <span>Get app</span>
+            </button>
+          )}
+
           {isOwner && (
-            <Link
-              to="/admin"
-              className="owner-admin-btn"
-            >
+            <Link to="/admin" className="owner-admin-btn">
               <Shield size={14} />
-              <span>🛡️ Owner Admin</span>
+              <span>Owner Admin</span>
             </Link>
           )}
+
+          {user && (
+            <Link to="/notifications" className="btn btn-icon btn-ghost topbar__bell" aria-label={unreadCount ? `Notifications (${unreadCount} unread)` : 'Notifications'}>
+              <Bell size={18} />
+              {unreadCount > 0 && <span className="topbar__count">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+            </Link>
+          )}
+
+          <button className="btn btn-icon btn-ghost topbar__settings" onClick={openSettings} aria-label="Settings">
+            <Settings size={18} />
+          </button>
+
           {user ? (
-            <div style={{ position: 'relative' }}>
-              <button
-                onClick={() => setShowMenu(!showMenu)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
-              >
-                <img
-                  src={profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-                  className="avatar avatar-sm"
-                  alt={profile?.displayName || 'User'}
-                />
+            <div className="topbar__account">
+              <button className="topbar__avatar-btn" onClick={() => setShowMenu(m => !m)} aria-haspopup="menu" aria-expanded={showMenu} aria-label="Account menu">
+                <Avatar src={profile && profile.photoURL} name={name} size={34} priority />
               </button>
               {showMenu && (
                 <>
-                  <div style={{ position: 'fixed', inset: 0, zIndex: 400 }} onClick={() => setShowMenu(false)} />
-                  <div style={{ position: 'absolute', right: 0, top: '110%', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.5rem', minWidth: 160, zIndex: 401, boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
-                    <div style={{ padding: '0.5rem', borderBottom: '1px solid var(--border)', marginBottom: '0.25rem' }}>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{profile?.displayName}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.email}</div>
+                  <div className="click-away" onClick={() => setShowMenu(false)} />
+                  <div className="menu-popover" role="menu">
+                    <div className="menu-popover__head">
+                      <div className="truncate"><strong>{name}</strong></div>
+                      <div className="menu-popover__email truncate">{user.email}</div>
                     </div>
-                    <button
-                      onClick={() => { navigate(`/profile/${user.uid}`); setShowMenu(false) }}
-                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem', borderRadius: 6, fontSize: '0.85rem', color: 'var(--text-primary)', background: 'none', border: 'none', cursor: 'pointer' }}
-                    >
-                      <Settings size={14} /> Profile & Settings
-                    </button>
-                    <button
-                      onClick={handleSignOut}
-                      style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%', padding: '0.5rem', borderRadius: 6, fontSize: '0.85rem', color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}
-                    >
-                      <LogOut size={14} /> Sign Out
-                    </button>
+                    <button role="menuitem" onClick={go(`/artist/${user.uid}`)}><User size={14} /> My artist profile</button>
+                    <button role="menuitem" onClick={go('/studio')}><CloudUpload size={14} /> Upload Studio</button>
+                    <button role="menuitem" onClick={go('/library')}><Library size={14} /> Library & playlists</button>
+                    <button role="menuitem" onClick={() => { setShowMenu(false); openSettings() }}><Settings size={14} /> Settings</button>
+                    <button role="menuitem" className="is-danger" onClick={handleSignOut}><LogOut size={14} /> Sign out</button>
                   </div>
                 </>
               )}
             </div>
           ) : (
-            <button
-              className="btn btn-primary"
-              style={{ padding: '0.4rem 0.9rem', fontSize: '0.8rem' }}
-              onClick={() => setShowAuth(true)}
-            >
-              <LogIn size={14} /> Sign In
+            <button className="btn btn-primary topbar__signin" onClick={() => openAuth()}>
+              <LogIn size={14} /> Sign in
             </button>
           )}
         </div>
       </header>
 
-      {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
       {showInstall && <InstallModal onClose={() => setShowInstall(false)} />}
     </>
   )

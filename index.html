@@ -6,7 +6,8 @@
 
     <!-- Viewport: viewport-fit=cover lets content extend behind notch/status bar -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="ShadowVoltix Audio — Upload sounds. Drop beats. Find something new." />
+    <meta name="description" content="ShadowVoltix Audio — stream music, albums and mixes from independent artists. Free to listen, no account needed." />
+    <meta name="color-scheme" content="dark" />
 
     <!-- PWA theme colors -->
     <meta name="theme-color" content="#0a0a0f" />
@@ -15,6 +16,7 @@
     <!-- ── iOS / Safari PWA ── -->
     <!-- Tells iOS Safari to run as a full-screen standalone app when added to Home Screen -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <!-- black-translucent: status bar overlaps the app (no white bar at top) -->
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="ShadowVoltix" />
@@ -34,18 +36,104 @@
 
     <!-- Open Graph -->
     <meta property="og:title" content="ShadowVoltix Audio" />
-    <meta property="og:description" content="Upload sounds. Drop beats. Find something new." />
+    <meta property="og:description" content="Stream music, albums and mixes from independent artists." />
     <meta property="og:type" content="music.playlist" />
 
     <title>ShadowVoltix Audio</title>
+
+    <script>
+      // ── Compatibility shims for older browsers (must run before the app) ──────
+      // Kept tiny on purpose: modern browsers skip every branch.
+      (function () {
+        var w = window;
+        if (typeof w.globalThis === 'undefined') w.globalThis = w;
+        // Firestore evaluates a few BigInt constants when it loads (for an
+        // optional query-pipeline feature this app does not use). Safari < 14
+        // and Chrome < 67 lack BigInt, which would stop the app from starting.
+        if (typeof w.BigInt === 'undefined') w.BigInt = function (v) { return Number(v); };
+        if (typeof w.queueMicrotask !== 'function') {
+          w.queueMicrotask = function (cb) {
+            Promise.resolve().then(cb)['catch'](function (e) { setTimeout(function () { throw e; }); });
+          };
+        }
+        var AP = Array.prototype;
+        if (!AP.flat) {
+          Object.defineProperty(AP, 'flat', { configurable: true, writable: true, value: function flat(depth) {
+            var d = depth === undefined ? 1 : Number(depth) || 0;
+            var out = [];
+            (function walk(arr, level) {
+              for (var i = 0; i < arr.length; i++) {
+                if (Array.isArray(arr[i]) && level > 0) walk(arr[i], level - 1);
+                else if (i in arr) out.push(arr[i]);
+              }
+            })(this, d);
+            return out;
+          } });
+        }
+        if (!AP.flatMap) {
+          Object.defineProperty(AP, 'flatMap', { configurable: true, writable: true, value: function flatMap(fn, thisArg) {
+            return AP.map.call(this, fn, thisArg).flat(1);
+          } });
+        }
+        if (!Object.fromEntries) {
+          Object.fromEntries = function (entries) {
+            var o = {};
+            Array.from(entries, function (e) { o[e[0]] = e[1]; });
+            return o;
+          };
+        }
+        if (typeof Promise !== 'undefined' && !Promise.allSettled) {
+          Promise.allSettled = function (list) {
+            return Promise.all(Array.from(list, function (p) {
+              return Promise.resolve(p).then(
+                function (value) { return { status: 'fulfilled', value: value }; },
+                function (reason) { return { status: 'rejected', reason: reason }; });
+            }));
+          };
+        }
+
+        // ── Device preferences, applied before first paint ───────────────────
+        // Mirrors src/contexts/SettingsContext.jsx (same storage key).
+        var st = {};
+        try { st = JSON.parse(localStorage.getItem('sv_settings_v1') || '{}') || {}; } catch (e) { st = {}; }
+        var nav = navigator;
+        var c = nav.connection || nav.mozConnection || nav.webkitConnection;
+        var saveData = !!(c && c.saveData);
+        var slow = !!(c && /(^|-)2g$/.test(String(c.effectiveType || '')));
+        var reduced = false;
+        try { reduced = !!(w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+        var lowData = typeof st.lowData === 'boolean' ? st.lowData : (saveData || slow);
+        var lite = typeof st.liteMode === 'boolean' ? st.liteMode
+          : ((typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) ||
+             (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 2) ||
+             reduced);
+        var root = document.documentElement;
+        if (lowData) root.className += ' low-data';
+        if (lite || lowData) root.className += ' perf-lite';
+
+        // ── Web fonts: non-blocking, and skipped entirely in Low-Data Mode ──
+        if (!lowData) {
+          var pre = document.createElement('link');
+          pre.rel = 'preconnect'; pre.href = 'https://fonts.gstatic.com'; pre.crossOrigin = 'anonymous';
+          document.head.appendChild(pre);
+          var l = document.createElement('link');
+          l.rel = 'stylesheet';
+          l.href = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap';
+          l.media = 'print';
+          l.onload = function () { this.media = 'all'; };
+          document.head.appendChild(l);
+        }
+      })();
+    </script>
   </head>
   <body>
     <!-- Splash screen
          padding-top uses env(safe-area-inset-top) so it clears the notch/status bar
-         even before React mounts (important for standalone PWA launch) -->
+         even before React mounts (important for standalone PWA launch).
+         top/right/bottom/left are used instead of `inset` for older Safari. -->
     <div id="splash" style="
       position: fixed;
-      inset: 0;
+      top: 0; right: 0; bottom: 0; left: 0;
       background: #0a0a0f;
       display: flex;
       flex-direction: column;
@@ -54,23 +142,31 @@
       padding-top: env(safe-area-inset-top);
       padding-bottom: env(safe-area-inset-bottom);
       z-index: 9999;
-      transition: opacity 0.4s ease;
+      transition: opacity 0.3s ease;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
     ">
       <div style="font-family:'Courier New',monospace;font-size:0.8rem;font-weight:900;letter-spacing:0.15em;color:#00aaff;text-transform:uppercase;text-align:center;line-height:1.2;text-shadow:0 0 20px rgba(0,170,255,0.6);">
         SHADOWVOLTIX<br/>AUDIO
       </div>
-      <div style="margin-top:1rem;width:40px;height:40px;border:3px solid rgba(0,100,255,0.3);border-top-color:#00aaff;border-radius:50%;animation:spin 0.8s linear infinite;"></div>
-      <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+      <div id="splash-spinner" style="margin-top:1rem;width:40px;height:40px;border:3px solid rgba(0,100,255,0.3);border-top-color:#00aaff;border-radius:50%;-webkit-animation:spin 0.8s linear infinite;animation:spin 0.8s linear infinite;"></div>
+      <div id="splash-msg" style="display:none;margin-top:1.25rem;max-width:300px;padding:0 1.25rem;text-align:center;color:#8892a4;font-size:0.85rem;line-height:1.5;"></div>
+      <style>@-webkit-keyframes spin{to{-webkit-transform:rotate(360deg)}}@keyframes spin{to{transform:rotate(360deg)}}</style>
     </div>
+
+    <noscript>
+      <div style="padding:2rem;text-align:center;color:#e8eaf0;background:#0a0a0f;font-family:Arial,sans-serif;">
+        ShadowVoltix Audio needs JavaScript. Please enable it in your browser settings.
+      </div>
+    </noscript>
 
     <div id="root"></div>
 
     <script>
       // ── Kill any old service worker registered at the wrong scope ─────────────
-      // Previous deploys registered a SW at scope '/' — after the /music/ base-path
+      // Previous deploys registered a SW at scope '/' — after the base-path
       // migration those registrations intercept requests and serve stale 404s.
-      // Unregister every SW whose scope does NOT start with '/music/' before the
-      // app boots so they can never serve a white screen again.
+      // Unregister every SW whose scope does NOT include '/shadowvoltix/' before
+      // the app boots so they can never serve a white screen again.
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function(regs) {
           regs.forEach(function(reg) {
@@ -81,13 +177,46 @@
         });
       }
 
-      // Remove splash after app mounts
-      window.addEventListener('load', function() {
-        setTimeout(function() {
+      // ── Splash + boot watchdog ────────────────────────────────────────────────
+      (function () {
+        var hidden = false;
+        function hideSplash() {
+          if (hidden) return;
+          hidden = true;
           var s = document.getElementById('splash');
-          if (s) { s.style.opacity = '0'; setTimeout(function(){ s.remove(); }, 400); }
-        }, 800);
-      });
+          if (s) { s.style.opacity = '0'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 320); }
+        }
+        function showMessage(html) {
+          var m = document.getElementById('splash-msg');
+          var sp = document.getElementById('splash-spinner');
+          if (!m) return;
+          m.innerHTML = html;
+          m.style.display = 'block';
+          if (sp) sp.style.display = 'none';
+        }
+        // Called by the app (src/main.jsx) once React has rendered.
+        window.__svHideSplash = hideSplash;
+        window.__svBootFailed = function () {
+          showMessage('ShadowVoltix could not start on this browser.<br/>Please update your browser (Chrome, Safari, Firefox or Edge), then ' +
+            '<a href="javascript:location.reload()" style="color:#00aaff">try again</a>.');
+        };
+        // A browser that supports modules but not the app's syntax reports a
+        // SyntaxError before the app starts — explain instead of spinning.
+        window.addEventListener('error', function (e) {
+          if (!window.__svBooted && e && /SyntaxError|Unexpected token|Invalid character/i.test(String(e.message || ''))) window.__svBootFailed();
+        });
+        // Fallback: never leave the splash up forever.
+        window.addEventListener('load', function () { setTimeout(function () { if (window.__svBooted) hideSplash(); }, 300); });
+        setTimeout(function () {
+          if (window.__svBooted) { hideSplash(); return; }
+          showMessage('Still loading… your connection may be slow.<br/>' +
+            '<a href="javascript:location.reload()" style="color:#00aaff">Reload</a>');
+        }, 20000);
+      })();
+    </script>
+    <script nomodule>
+      // Browsers without ES module support (very old Safari/Android/IE) cannot run the app.
+      window.__svBootFailed && window.__svBootFailed();
     </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>

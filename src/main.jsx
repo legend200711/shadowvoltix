@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App.jsx'
 
+// Tells the boot watchdog in index.html that the app bundle loaded and parsed.
+window.__svBooted = true
+
 // ── Service Worker Registration (Workbox Window) ─────────────────────────────
 // registerSW is injected by vite-plugin-pwa.
 // updateSW holds a function we can call to activate a waiting SW + reload.

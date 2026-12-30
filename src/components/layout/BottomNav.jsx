@@ -1,91 +1,90 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Home, Compass, Plus, Bell, User, Shield } from 'lucide-react'
+import { House, Compass, Plus, Library, User, Shield, Bell, Settings } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
-import { useState, useEffect } from 'react'
-import { collection, query, where, onSnapshot } from 'firebase/firestore'
-import { db } from '../../firebase/config'
-import UploadModal from '../audio/UploadModal'
-import AuthModal from '../auth/AuthModal'
+import { useUI } from '../../contexts/UIContext'
+import { useUnreadCount } from '../../contexts/NotificationsContext'
+import { useStudioStatus } from '../../contexts/StudioContext'
 
+// Mobile: bottom tab bar. Desktop (≥1024px): the same element becomes a
+// left sidebar through CSS only, so there is a single navigation component.
 export default function BottomNav() {
   const { user, isOwner } = useAuth()
+  const { openAuth, openSettings } = useUI()
+  const unreadCount = useUnreadCount()
+  const studio = useStudioStatus()
   const navigate = useNavigate()
-  const [showUpload, setShowUpload] = useState(false)
-  const [showAuth, setShowAuth] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
 
-  useEffect(() => {
-    if (!user) { setUnreadCount(0); return }
-    const q = query(
-      collection(db, 'notifications'),
-      where('recipientUid', '==', user.uid),
-      where('read', '==', false)
-    )
-    const unsub = onSnapshot(q, snap => setUnreadCount(snap.size), () => {})
-    return unsub
-  }, [user])
+  const cls = extra => ({ isActive }) => `bottom-nav__item ${extra || ''} ${isActive ? 'active' : ''}`
 
   function handleUploadClick() {
-    if (!user) { setShowAuth(true); return }
-    setShowUpload(true)
+    if (!user) { openAuth('Sign in to upload your music.'); return }
+    navigate('/studio')
+  }
+
+  function handleProfileClick(e) {
+    if (!user) {
+      e.preventDefault()
+      openAuth('Sign in to set up your artist profile.')
+    }
   }
 
   return (
-    <>
-      <nav className="bottom-nav" role="navigation" aria-label="Main navigation">
-        <div className="bottom-nav__items">
-          <NavLink to="/" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} end>
-            <Home size={20} />
-            <span>Home</span>
-          </NavLink>
+    <nav className="bottom-nav" role="navigation" aria-label="Main navigation">
+      <div className="bottom-nav__brand" aria-hidden="true">
+        <span className="glow-text">ShadowVoltix</span>
+        <small>AUDIO PLATFORM</small>
+      </div>
+      <div className="bottom-nav__items">
+        <NavLink to="/" className={cls()} end>
+          <House size={20} />
+          <span>Home</span>
+        </NavLink>
 
-          <NavLink to="/discover" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}>
-            <Compass size={20} />
-            <span>Discover</span>
-          </NavLink>
+        <NavLink to="/discover" className={cls()}>
+          <Compass size={20} />
+          <span>Discover</span>
+        </NavLink>
 
-          {/* Upload */}
-          <button
-            className="bottom-nav__item"
-            style={{ background: 'none', border: 'none', cursor: 'pointer' }}
-            onClick={handleUploadClick}
-            aria-label="Upload Sound"
-          >
-            <div className="bottom-nav__upload">
-              <Plus size={24} color="#fff" strokeWidth={2.5} />
-            </div>
-            <span style={{ marginTop: '0.15rem', color: 'var(--neon-blue)', fontSize: '0.55rem' }}>Upload</span>
-          </button>
+        <button className="bottom-nav__item bottom-nav__item--upload" onClick={handleUploadClick} aria-label="Upload Studio">
+          <div className="bottom-nav__upload">
+            <Plus size={24} color="#fff" strokeWidth={2.5} />
+            {studio.active > 0 && <span className="bottom-nav__badge">{studio.active}</span>}
+          </div>
+          <span className="bottom-nav__upload-label">Upload</span>
+        </button>
 
-          <NavLink to="/notifications" className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
-            <div style={{ position: 'relative' }}>
+        <NavLink to="/library" className={cls()}>
+          <Library size={20} />
+          <span>Library</span>
+        </NavLink>
+
+        <NavLink to={user ? `/artist/${user.uid}` : '/artist'} className={cls()} onClick={handleProfileClick}>
+          <User size={20} />
+          <span>{user ? 'Profile' : 'Sign in'}</span>
+        </NavLink>
+
+        {user && (
+          <NavLink to="/notifications" className={cls('bottom-nav__item--desktop')}>
+            <span className="nav-icon-wrap">
               <Bell size={20} />
-              {unreadCount > 0 && (
-                <span className="notif-dot" style={{ position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: '50%', background: 'var(--danger)', border: '1.5px solid var(--bg-primary)' }} />
-              )}
-            </div>
+              {unreadCount > 0 && <span className="notif-dot" />}
+            </span>
             <span>Alerts</span>
           </NavLink>
+        )}
 
-          <NavLink
-            to={user ? `/profile/${user.uid}` : '/profile'}
-            className={({ isActive }) => `bottom-nav__item ${isActive ? 'active' : ''}`}
-          >
-            <User size={20} />
-            <span>Profile</span>
+        <button className="bottom-nav__item bottom-nav__item--desktop" onClick={openSettings}>
+          <Settings size={20} />
+          <span>Settings</span>
+        </button>
+
+        {isOwner && (
+          <NavLink to="/admin" className={cls('bottom-nav__item--owner')}>
+            <Shield size={20} style={{ color: '#a78bfa' }} />
+            <span style={{ color: '#a78bfa', fontWeight: 700 }}>Owner</span>
           </NavLink>
-
-          {isOwner && (
-            <NavLink to="/admin" className={({ isActive }) => `bottom-nav__item bottom-nav__item--owner ${isActive ? 'active' : ''}`}>
-              <Shield size={20} style={{ color: '#a78bfa', filter: 'drop-shadow(0 0 4px #a78bfa88)' }} />
-              <span style={{ color: '#a78bfa', fontWeight: 700 }}>Owner</span>
-            </NavLink>
-          )}
-        </div>
-      </nav>
-
-      {showUpload && <UploadModal onClose={() => setShowUpload(false)} />}
-      {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
-    </>
+        )}
+      </div>
+    </nav>
   )
 }

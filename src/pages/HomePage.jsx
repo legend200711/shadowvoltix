@@ -1,283 +1,327 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
-import {
-  collection, query, orderBy, where, limit, startAfter,
-  getDocs
-} from 'firebase/firestore'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { collection, query, orderBy, where, limit, startAfter, getDocs } from 'firebase/firestore'
+import { Compass, CloudUpload, Flame, Users, History, Play, Pause, Disc3, RotateCcw } from 'lucide-react'
 import { db } from '../firebase/config'
+import { useAuth } from '../contexts/AuthContext'
+import { useUI } from '../contexts/UIContext'
+import { useSettings } from '../contexts/SettingsContext'
+import { usePlayerActions, useNowPlaying } from '../contexts/PlayerContext'
+import { fetchTrending, fetchArtists, withTimeout } from '../services/catalog'
+import { getRecentlyPlayed } from '../utils/recentlyPlayed'
+import { sortTracksInAlbum } from '../utils/tracks'
+import { CATEGORIES as CATEGORY_LIST, CATEGORY_ICONS } from '../config/constants'
 import AudioCard from '../components/audio/AudioCard'
-import TopBar from '../components/layout/TopBar'
+import TrackRow from '../components/audio/TrackRow'
+import ArtistCard from '../components/cards/ArtistCard'
+import Artwork from '../components/common/Artwork'
+import ArtistLink from '../components/common/ArtistLink'
 
 const CATEGORIES = [
-  { id: 'all',            label: 'All',          icon: '🔊' },
-  { id: 'Trending',       label: 'Trending',      icon: '🔥' },
-  { id: 'Music',          label: 'Music',         icon: '🎵' },
-  { id: 'Beats',          label: 'Beats',         icon: '🥁' },
-  { id: 'Remix',          label: 'Remixes',       icon: '🔁' },
-  { id: 'DJ Mixes',       label: 'DJ Mixes',      icon: '🎧' },
-  { id: 'Instrumental',   label: 'Instrumentals', icon: '🎸' },
-  { id: 'Funny',          label: 'Funny',         icon: '😂' },
-  { id: 'Comedy',         label: 'Comedy',        icon: '🎭' },
-  { id: 'Voice',          label: 'Voice',         icon: '🎤' },
-  { id: 'Sound Effects',  label: 'SFX',           icon: '💥' },
-  { id: 'Podcast',        label: 'Podcasts',      icon: '📻' },
-  { id: 'Other',          label: 'Other',         icon: '✨' },
+  { id: 'all', label: 'All', icon: '🔊' },
+  { id: 'Trending', label: 'Trending', icon: '🔥' },
+  ...CATEGORY_LIST.map(c => ({
+    id: c,
+    label: { Remix: 'Remixes', Instrumental: 'Instrumentals', 'Sound Effects': 'SFX', Podcast: 'Podcasts' }[c] || c,
+    icon: CATEGORY_ICONS[c],
+  })),
 ]
+const CATEGORY_IDS = CATEGORIES.map(c => c.id)
 
 const PAGE_SIZE = 10
-const LOAD_TIMEOUT_MS = 12000  // 12 seconds max before showing error
+const LOAD_TIMEOUT_MS = 12000 // never spin forever
+const hasIO = typeof window !== 'undefined' && 'IntersectionObserver' in window
 
+// Same queries (and therefore the same existing indexes) as before.
 function buildQuery(cat, after = null) {
-  let base
-  if (cat === 'all') {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
-  } else if (cat === 'Trending') {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('likeCount', 'desc'),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
-  } else {
-    base = query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      where('category', '==', cat),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE)
-    )
-  }
-
-  if (!after) return base
-
-  if (cat === 'all') {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
-  } else if (cat === 'Trending') {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      orderBy('likeCount', 'desc'),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
-  } else {
-    return query(
-      collection(db, 'audioPosts'),
-      where('hidden', '==', false),
-      where('category', '==', cat),
-      orderBy('createdAt', 'desc'),
-      startAfter(after),
-      limit(PAGE_SIZE)
-    )
-  }
+  const parts = [collection(db, 'audioPosts'), where('hidden', '==', false)]
+  if (cat === 'Trending') parts.push(orderBy('likeCount', 'desc'), orderBy('createdAt', 'desc'))
+  else if (cat === 'all') parts.push(orderBy('createdAt', 'desc'))
+  else parts.push(where('category', '==', cat), orderBy('createdAt', 'desc'))
+  if (after) parts.push(startAfter(after))
+  parts.push(limit(PAGE_SIZE))
+  return query(...parts)
 }
 
 function classifyError(err) {
-  const code = err?.code || ''
-  if (code === 'permission-denied')       return 'permission'
-  if (code === 'unavailable')             return 'offline'
-  if (code === 'not-found')               return 'not-found'
-  if (code === 'failed-precondition')     return 'index'   // missing index
-  if (code === 'resource-exhausted')      return 'quota'
+  const code = (err && err.code) || ''
+  if (code === 'permission-denied') return 'permission'
+  if (code === 'unavailable') return 'offline'
+  if (code === 'not-found') return 'not-found'
+  if (code === 'failed-precondition') return 'index' // missing index
+  if (code === 'resource-exhausted') return 'quota'
+  if (code === 'timeout') return 'timeout'
   return 'unknown'
 }
 
 const ERROR_MESSAGES = {
-  'permission':  'Permission denied. Check your Firestore security rules.',
-  'offline':     'Unable to connect to ShadowVoltix Audio. Check your connection.',
-  'not-found':   'Firestore database not found. Please create the database in Firebase Console.',
-  'index':       'A required database index is missing. Run: firebase deploy --only firestore:indexes',
-  'quota':       'Firebase quota exceeded. Please try again later.',
-  'timeout':     'Request timed out. Unable to connect to ShadowVoltix Audio.',
-  'unknown':     'Unable to connect to ShadowVoltix Audio.',
+  permission: 'Permission denied. Check your Firestore security rules.',
+  offline: 'Unable to connect to ShadowVoltix Audio. Check your connection.',
+  'not-found': 'Firestore database not found. Please create the database in Firebase Console.',
+  index: 'A required database index is missing. Run: firebase deploy --only firestore:indexes',
+  quota: 'Firebase quota exceeded. Please try again later.',
+  timeout: 'Request timed out. Unable to connect to ShadowVoltix Audio.',
+  unknown: 'Unable to connect to ShadowVoltix Audio.',
 }
 
-export default function HomePage() {
-  const [posts, setPosts]           = useState([])
-  const [loading, setLoading]       = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [hasMore, setHasMore]       = useState(true)
-  const [category, setCategory]     = useState('all')
-  const [error, setError]           = useState(null)   // null | error string
-  const lastDocRef                  = useRef(null)
-  const timeoutRef                  = useRef(null)
+/**
+ * Several tracks of one album uploaded together would flood the feed, so
+ * consecutive album tracks are shown as one album entry.
+ */
+function collapseAlbums(posts) {
+  const out = []
+  const byAlbum = new Map()
+  for (const p of posts) {
+    if (p.albumId) {
+      const entry = byAlbum.get(p.albumId)
+      if (entry) { entry.tracks.push(p); continue }
+      const e = { type: 'album', key: `album:${p.albumId}`, albumId: p.albumId, tracks: [p] }
+      byAlbum.set(p.albumId, e)
+      out.push(e)
+    } else {
+      out.push({ type: 'post', key: p.id, post: p })
+    }
+  }
+  return out.map(e => (e.type === 'album' && e.tracks.length === 1 ? { type: 'post', key: e.tracks[0].id, post: e.tracks[0] } : e))
+}
 
-  // ── Initial load / category change ──────────────────────────────
+const FeedAlbumCard = memo(function FeedAlbumCard({ entry }) {
+  const tracks = useMemo(() => sortTracksInAlbum(entry.tracks), [entry.tracks])
+  const first = tracks[0]
+  const { playTrack, togglePlay } = usePlayerActions()
+  const { trackId, playing } = useNowPlaying()
+  const isCurrent = !!trackId && tracks.some(t => t.id === trackId)
+  const artist = first.albumArtist || first.artistName || first.creatorName
+  return (
+    <article className={`feed-album${isCurrent ? ' is-current' : ''}`}>
+      <Link to={`/album/${entry.albumId}`} className="feed-album__art" aria-label={`Open album ${first.albumName}`}>
+        <Artwork src={first.coverURL} alt="" icon={Disc3} />
+      </Link>
+      <div className="feed-album__body">
+        <span className="badge badge-green">New album</span>
+        <Link to={`/album/${entry.albumId}`} className="feed-album__title truncate">{first.albumName || 'Album'}</Link>
+        <p className="feed-album__artist truncate"><ArtistLink uid={first.uid} name={artist} /></p>
+        <p className="feed-album__tracks truncate text-muted">
+          {tracks.slice(0, 3).map(t => t.title).join(' · ')}{tracks.length > 3 ? ` · +${tracks.length - 3} more` : ''}
+        </p>
+      </div>
+      <button
+        type="button"
+        className="feed-album__play"
+        onClick={() => (isCurrent ? togglePlay() : playTrack(tracks[0], tracks))}
+        aria-label={isCurrent && playing ? 'Pause album' : `Play ${first.albumName}`}
+      >
+        {isCurrent && playing ? <Pause size={20} /> : <Play size={20} />}
+      </button>
+    </article>
+  )
+})
+
+export default function HomePage() {
+  const { user } = useAuth()
+  const { openAuth } = useUI()
+  const { lowData } = useSettings()
+  const [params, setParams] = useSearchParams()
+  const category = CATEGORY_IDS.includes(params.get('cat')) ? params.get('cat') : 'all'
+  const setCategory = c => {
+    const next = new URLSearchParams(params)
+    if (c === 'all') next.delete('cat'); else next.set('cat', c)
+    setParams(next, { replace: true })
+  }
+
+  const [posts, setPosts] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(true)
+  const [error, setError] = useState(null)
+  const [moreError, setMoreError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const lastDocRef = useRef(null)
+
+  const [trending, setTrending] = useState([])
+  const [artists, setArtists] = useState([])
+  const [recent] = useState(() => getRecentlyPlayed().slice(0, 6))
+
+  // ── Feed: initial load / category change / retry ──
   useEffect(() => {
+    let cancelled = false
     setLoading(true)
     setError(null)
+    setMoreError(false)
     setPosts([])
     lastDocRef.current = null
     setHasMore(true)
-
-    // Hard timeout — never spin forever
-    timeoutRef.current = setTimeout(() => {
-      setLoading(false)
-      setError('timeout')
-    }, LOAD_TIMEOUT_MS)
-
-    getDocs(buildQuery(category))
+    withTimeout(getDocs(buildQuery(category)), LOAD_TIMEOUT_MS)
       .then(snap => {
-        clearTimeout(timeoutRef.current)
-        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-        setPosts(data)
+        if (cancelled) return
+        setPosts(snap.docs.map(d => ({ id: d.id, ...d.data() })))
         lastDocRef.current = snap.docs[snap.docs.length - 1] || null
         setHasMore(snap.docs.length === PAGE_SIZE)
         setLoading(false)
-        setError(null)
       })
       .catch(err => {
-        clearTimeout(timeoutRef.current)
-        console.error('[HomePage] Firestore error:', err?.code, err?.message)
+        if (cancelled) return
+        console.error('[HomePage] Firestore error:', err && err.code, err && err.message)
         setLoading(false)
         setError(classifyError(err))
       })
+    return () => { cancelled = true }
+  }, [category, reloadKey])
 
-    return () => clearTimeout(timeoutRef.current)
-  }, [category])
+  // ── Dashboard rows (skipped in Low-Data Mode to save requests) ──
+  useEffect(() => {
+    if (lowData || category !== 'all') return undefined
+    let cancelled = false
+    fetchTrending(6).then(list => { if (!cancelled) setTrending(list) }).catch(() => {})
+    fetchArtists(12).then(list => { if (!cancelled) setArtists(list) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [lowData, category, reloadKey])
 
-  // ── Load more ────────────────────────────────────────────────────
-  async function loadMore() {
-    if (!hasMore || loadingMore || !lastDocRef.current) return
+  const loadMore = useCallback(async () => {
+    if (!hasMore || loadingMore || loading || !lastDocRef.current) return
     setLoadingMore(true)
+    setMoreError(false)
     try {
-      const snap = await getDocs(buildQuery(category, lastDocRef.current))
+      const snap = await withTimeout(getDocs(buildQuery(category, lastDocRef.current)), LOAD_TIMEOUT_MS)
       const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      setPosts(prev => [...prev, ...data])
-      lastDocRef.current = snap.docs[snap.docs.length - 1] || null
+      setPosts(prev => {
+        const seen = new Set(prev.map(p => p.id))
+        return prev.concat(data.filter(p => !seen.has(p.id)))
+      })
+      lastDocRef.current = snap.docs[snap.docs.length - 1] || lastDocRef.current
       setHasMore(snap.docs.length === PAGE_SIZE)
     } catch (err) {
-      console.error('[HomePage] loadMore error:', err?.code, err?.message)
-      // Don't replace the feed — just stop loading more
+      console.error('[HomePage] loadMore error:', err && err.code, err && err.message)
+      setMoreError(true) // keep the feed, offer a retry
     } finally {
       setLoadingMore(false)
     }
-  }
+  }, [hasMore, loadingMore, loading, category])
 
-  // ── Infinite scroll ──────────────────────────────────────────────
-  const loaderRef = useRef()
+  // ── Infinite scroll where supported; a "Load more" button otherwise ──
+  const loaderRef = useRef(null)
   useEffect(() => {
-    if (!loaderRef.current) return
+    if (!hasIO || !loaderRef.current || moreError) return undefined
     const obs = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) loadMore()
-    }, { threshold: 0.1 })
+      if (entries[0] && entries[0].isIntersecting) loadMore()
+    }, { rootMargin: '400px 0px' })
     obs.observe(loaderRef.current)
     return () => obs.disconnect()
-  }, [hasMore, loadingMore, category])
+  }, [loadMore, moreError])
 
-  // ── Render ───────────────────────────────────────────────────────
+  const feed = useMemo(() => (category === 'Trending' ? posts.map(p => ({ type: 'post', key: p.id, post: p })) : collapseAlbums(posts)), [posts, category])
+
   return (
-    <div className="page-enter">
-      <TopBar />
-
-      {/* Hero */}
-      <div className="hero-header">
-        <div className="hero-header__brand">
-          <span className="glow-text">ShadowVoltix</span>
-        </div>
+    <div className="page home-page">
+      <section className="hero-header">
+        <div className="hero-header__brand"><span className="glow-text">ShadowVoltix</span></div>
         <div className="hero-header__tagline">Music. Beats. Remixes. Comedy. Podcasts. Anything audio.</div>
-      </div>
-
-      {/* Category chips */}
-      <div className="container" style={{ marginBottom: '1rem' }}>
-        <div className="chips">
-          {CATEGORIES.map(cat => (
-            <button
-              key={cat.id}
-              className={`chip ${category === cat.id ? 'active' : ''}`}
-              onClick={() => setCategory(cat.id)}
-            >
-              <span>{cat.icon}</span> {cat.label}
-            </button>
-          ))}
+        <div className="hero-header__actions">
+          <Link to="/discover" className="btn btn-primary"><Compass size={16} /> Discover</Link>
+          {user
+            ? <Link to="/studio" className="btn btn-secondary"><CloudUpload size={16} /> Upload Studio</Link>
+            : <button type="button" className="btn btn-secondary" onClick={() => openAuth('Create a free account to upload your music.')}><CloudUpload size={16} /> Upload your music</button>}
         </div>
+        {!user && <p className="hero-header__note">Listen free — no account needed.</p>}
+      </section>
+
+      {recent.length > 0 && category === 'all' && (
+        <section className="section">
+          <div className="section-header">
+            <h2 className="section-title"><History size={18} aria-hidden="true" /> Continue listening</h2>
+            <Link to="/library" className="link-btn">Library</Link>
+          </div>
+          <div className="track-list track-list--grid">
+            {recent.map(t => <TrackRow key={t.id} track={t} list={recent} />)}
+          </div>
+        </section>
+      )}
+
+      <div className="chips" role="tablist" aria-label="Categories">
+        {CATEGORIES.map(cat => (
+          <button
+            key={cat.id}
+            type="button"
+            role="tab"
+            aria-selected={category === cat.id}
+            className={`chip ${category === cat.id ? 'active' : ''}`}
+            onClick={() => setCategory(cat.id)}
+          >
+            <span aria-hidden="true">{cat.icon}</span> {cat.label}
+          </button>
+        ))}
       </div>
 
-      {/* Feed */}
-      <div className="container">
+      {category === 'all' && trending.length > 0 && (
+        <section className="section">
+          <div className="section-header">
+            <h2 className="section-title"><Flame size={18} aria-hidden="true" /> Trending now</h2>
+            <button type="button" className="link-btn" onClick={() => setCategory('Trending')}>See all</button>
+          </div>
+          <div className="track-list track-list--grid">
+            {trending.map((t, i) => <TrackRow key={t.id} track={t} list={trending} index={i + 1} />)}
+          </div>
+        </section>
+      )}
+
+      {category === 'all' && artists.length > 0 && (
+        <section className="section">
+          <div className="section-header">
+            <h2 className="section-title"><Users size={18} aria-hidden="true" /> Artists</h2>
+            <Link to="/discover" className="link-btn">Discover</Link>
+          </div>
+          <div className="card-row">
+            {artists.map(a => <ArtistCard key={a.id} artist={{ ...a, uid: a.id }} />)}
+          </div>
+        </section>
+      )}
+
+      <section className="section feed">
+        {category === 'all' && <div className="section-header"><h2 className="section-title">Fresh uploads</h2></div>}
         {loading ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '3rem 0', gap: '1rem' }}>
+          <div className="page-center page-center--inline">
             <div className="spinner" />
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Loading sounds…</p>
+            <p className="text-muted">Loading sounds…</p>
           </div>
         ) : error ? (
-          <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-            <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>📡</div>
-            <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '1rem', letterSpacing: '0.08em', marginBottom: '0.5rem', color: 'var(--danger)' }}>
-              Connection Error
-            </h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1.5rem', maxWidth: 320, margin: '0 auto 1.5rem' }}>
-              {ERROR_MESSAGES[error] || ERROR_MESSAGES.unknown}
-            </p>
-            {error === 'not-found' || error === 'index' ? (
-              <div style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', padding: '0.875rem', marginBottom: '1.25rem', fontSize: '0.78rem', color: 'var(--text-secondary)', textAlign: 'left', maxWidth: 360, margin: '0 auto 1.25rem' }}>
-                {error === 'not-found' && (
-                  <>
-                    <strong style={{ color: 'var(--neon-blue)' }}>Fix:</strong> Go to{' '}
-                    <a href="https://console.firebase.google.com/project/shadowvoltix/firestore" target="_blank" rel="noopener noreferrer">
-                      Firebase Console → Firestore
-                    </a>{' '}
-                    and click <strong>Create database</strong>.
-                  </>
-                )}
-                {error === 'index' && (
-                  <>
-                    <strong style={{ color: 'var(--neon-blue)' }}>Fix:</strong> Run{' '}
-                    <code style={{ background: 'var(--bg-surface)', padding: '0.1rem 0.3rem', borderRadius: 3 }}>
-                      firebase deploy --only firestore:indexes
-                    </code>{' '}
-                    in your project directory.
-                  </>
-                )}
-              </div>
-            ) : null}
-            <button
-              className="btn btn-primary"
-              onClick={() => setCategory(c => c)}
-            >
-              ↺ Retry
-            </button>
+          <div className="empty-state empty-state--inline">
+            <div style={{ fontSize: '2.5rem' }} aria-hidden="true">📡</div>
+            <h3 className="empty-state__title">Connection Error</h3>
+            <p className="text-muted">{ERROR_MESSAGES[error] || ERROR_MESSAGES.unknown}</p>
+            {error === 'not-found' && (
+              <p className="panel field-hint">
+                <strong>Fix:</strong> Go to{' '}
+                <a href="https://console.firebase.google.com/project/shadowvoltix/firestore" target="_blank" rel="noopener noreferrer">Firebase Console → Firestore</a>{' '}
+                and click <strong>Create database</strong>.
+              </p>
+            )}
+            {error === 'index' && (
+              <p className="panel field-hint"><strong>Fix:</strong> Run <code>firebase deploy --only firestore:indexes</code> in your project directory.</p>
+            )}
+            <button type="button" className="btn btn-primary" onClick={() => setReloadKey(k => k + 1)}><RotateCcw size={15} /> Retry</button>
           </div>
         ) : posts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-            <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>🎧</div>
-            <h3 style={{ fontFamily: 'var(--font-brand)', fontSize: '1rem', letterSpacing: '0.08em', marginBottom: '0.5rem' }}>
-              No sounds yet
-            </h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              {category === 'all' ? 'Be the first to drop a sound!' : `No ${category} sounds uploaded yet.`}
-            </p>
+          <div className="empty-state empty-state--inline">
+            <div style={{ fontSize: '3rem' }} aria-hidden="true">🎧</div>
+            <h3 className="empty-state__title">No sounds yet</h3>
+            <p className="text-muted">{category === 'all' ? 'Be the first to drop a sound!' : `No ${category} sounds uploaded yet.`}</p>
           </div>
         ) : (
-          posts.map(post => (
-            <AudioCard key={post.id} post={post} queue={posts} />
-          ))
+          feed.map(entry => (entry.type === 'album'
+            ? <FeedAlbumCard key={entry.key} entry={entry} />
+            : <AudioCard key={entry.key} post={entry.post} queue={posts} />))
         )}
 
-        <div ref={loaderRef} style={{ height: 1 }} />
-        {loadingMore && (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '1rem' }}>
-            <div className="spinner" style={{ width: 24, height: 24, borderWidth: 2 }} />
+        <div ref={loaderRef} style={{ height: 1 }} aria-hidden="true" />
+        {loadingMore && <div className="page-center page-center--inline"><div className="spinner spinner--sm" /></div>}
+        {!loading && !error && hasMore && posts.length > 0 && !loadingMore && (moreError || !hasIO) && (
+          <div className="feed__more">
+            {moreError && <p className="text-muted">Couldn’t load more.</p>}
+            <button type="button" className="btn btn-ghost" onClick={loadMore}>{moreError ? 'Try again' : 'Load more'}</button>
           </div>
         )}
-        {!loading && !hasMore && posts.length > 0 && (
-          <p style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', padding: '1rem' }}>
-            You've reached the end of the feed.
-          </p>
-        )}
-      </div>
+        {!loading && !hasMore && posts.length > 0 && <p className="feed__end text-muted">You’ve reached the end of the feed.</p>}
+      </section>
     </div>
   )
 }

@@ -61,7 +61,7 @@ export default defineConfig({
         id: `${BASE}`,
         name: 'ShadowVoltix Audio',
         short_name: 'ShadowVoltix',
-        description: 'Upload sounds. Drop beats. Find something new. Music, remixes, DJ mixes, comedy, podcasts, and more.',
+        description: 'Stream music, albums and DJ mixes from independent artists — free to listen, no account needed. Creators can upload whole albums.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
         // Window Controls Overlay gives a native desktop title-bar feel.
@@ -85,10 +85,17 @@ export default defineConfig({
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
           {
-            name: 'Upload Sound',
+            name: 'Upload Studio',
             short_name: 'Upload',
-            description: 'Upload a new sound',
+            description: 'Upload songs or a whole album',
             url: `${BASE}?utm_source=pwa_shortcut&action=upload`,
+            icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
+          },
+          {
+            name: 'Your Library',
+            short_name: 'Library',
+            description: 'Playlists, queue and recently played',
+            url: `${BASE}#/library?utm_source=pwa_shortcut`,
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
         ],
@@ -134,6 +141,9 @@ export default defineConfig({
         // Strip the utm_source param so precache lookups work for both
         // /music/?utm_source=pwa and plain /music/ navigation requests.
         dontCacheBustURLsMatching: /\.\w{8}\./,
+        // Owner-only / creator-only screens are fetched on demand instead of
+        // being downloaded by every visitor's service worker.
+        globIgnores: ['**/AdminPage-*.js', '**/StudioPage-*.js', '**/engine-*.js', '**/AlbumEditModal-*.js'],
       },
 
       // ── Dev options ─────────────────────────────────────────────────────────
@@ -148,6 +158,10 @@ export default defineConfig({
   ],
   server: { port: 5173 },
   build: {
+    // Older-device support: emit syntax that iOS/Safari 12+, Chrome 64+,
+    // Firefox 67+ and Edge 79+ can parse (Vite's default needs Safari 14+).
+    // Missing runtime APIs are shimmed by the small inline script in index.html.
+    target: ['es2017', 'chrome64', 'edge79', 'firefox67', 'safari12'],
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {

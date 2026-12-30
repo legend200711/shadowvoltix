@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   doc, updateDoc, increment, setDoc, deleteDoc, getDoc,
   addDoc, collection, serverTimestamp
@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { Heart } from 'lucide-react'
 
-export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOwnerId, postTitle }) {
+export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOwnerId, postTitle, checkOnMount = false, onRequireAuth }) {
   const { user } = useAuth()
   const toast = useToast()
   const [liked, setLiked] = useState(false)
@@ -16,36 +16,55 @@ export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOw
   const [loading, setLoading] = useState(false)
   const [initialized, setInitialized] = useState(false)
 
-  // Check if user has liked (lazy on first interaction)
+  // Check if user has liked (lazy on first interaction, or on mount on the player page)
   async function checkLiked() {
     if (!user || initialized) return
     setInitialized(true)
-    const ref = doc(db, 'audioPosts', audioId, 'likes', user.uid)
-    const snap = await getDoc(ref)
-    setLiked(snap.exists())
+    try {
+      const ref = doc(db, 'audioPosts', audioId, 'likes', user.uid)
+      const snap = await getDoc(ref)
+      setLiked(snap.exists())
+    } catch { /* offline — leave as is */ }
   }
+
+  useEffect(() => {
+    if (checkOnMount && user) checkLiked()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkOnMount, user, audioId])
+
+  useEffect(() => { setCount(likeCount) }, [likeCount])
 
   async function handleLike(e) {
     e.stopPropagation()
-    if (!user) { toast.info('Please sign in to like audio.'); return }
+    if (!user) {
+      if (onRequireAuth) onRequireAuth()
+      else toast.info('Please sign in to like audio.')
+      return
+    }
     if (loading) return
     setLoading(true)
     try {
       const likeRef = doc(db, 'audioPosts', audioId, 'likes', user.uid)
       const postRef = doc(db, 'audioPosts', audioId)
       const snap = await getDoc(likeRef)
+      setInitialized(true)
+      // The like document is the source of truth. The counters below are
+      // best-effort: the existing security rules only let the post owner or an
+      // admin update a post, so for other listeners those updates are refused.
       if (snap.exists()) {
         await deleteDoc(likeRef)
-        await updateDoc(postRef, { likeCount: increment(-1) })
+        setLiked(false)
+        setCount(c => Math.max(0, c - 1))
+        updateDoc(postRef, { likeCount: increment(-1) }).catch(() => {})
         // Decrement likesReceived on post owner
         if (postOwnerId && postOwnerId !== user.uid) {
           updateDoc(doc(db, 'users', postOwnerId), { likesReceived: increment(-1) }).catch(() => {})
         }
-        setLiked(false)
-        setCount(c => Math.max(0, c - 1))
       } else {
         await setDoc(likeRef, { uid: user.uid, likedAt: new Date() })
-        await updateDoc(postRef, { likeCount: increment(1) })
+        setLiked(true)
+        setCount(c => c + 1)
+        updateDoc(postRef, { likeCount: increment(1) }).catch(() => {})
         // Increment likesReceived on post owner and notify them
         if (postOwnerId && postOwnerId !== user.uid) {
           updateDoc(doc(db, 'users', postOwnerId), { likesReceived: increment(1) }).catch(() => {})
@@ -61,8 +80,6 @@ export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOw
             createdAt: serverTimestamp()
           }).catch(() => {})
         }
-        setLiked(true)
-        setCount(c => c + 1)
       }
     } catch {
       toast.error('Could not update like. Try again.')
@@ -84,6 +101,8 @@ export default function LikeButton({ audioId, likeCount = 0, size = 'sm', postOw
       }}
       onClick={handleLike}
       onMouseEnter={checkLiked}
+      onFocus={checkLiked}
+      onTouchStart={checkLiked}
       disabled={loading}
       aria-label={liked ? 'Unlike' : 'Like'}
     >

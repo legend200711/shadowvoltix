@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { authErrorMessage } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 
-export default function AuthModal({ onClose }) {
+export default function AuthModal({ onClose, message = '' }) {
   const [mode, setMode] = useState('signin') // signin | signup | reset
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -70,6 +70,14 @@ export default function AuthModal({ onClose }) {
             <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.7rem', letterSpacing: '0.15em', color: 'var(--neon-blue)', textTransform: 'uppercase' }}>
               ShadowVoltix Audio
             </div>
+            {message && (
+              <p style={{ marginTop: '0.6rem', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                {message}
+              </p>
+            )}
+            <p style={{ marginTop: '0.35rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              Listening is free — no account needed. Accounts are for uploading, commenting and saving playlists.
+            </p>
           </div>
 
           {/* NOTE: no `required` on inputs — we validate in JS so browser

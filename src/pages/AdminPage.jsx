@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   collection, query, onSnapshot, orderBy, limit, where,
-  doc, updateDoc, deleteDoc, getDocs, serverTimestamp, addDoc,
+  doc, updateDoc, getDocs, serverTimestamp, addDoc,
   setDoc, Timestamp
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
@@ -17,20 +17,11 @@ import {
 } from 'lucide-react'
 import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
-import TopBar from '../components/layout/TopBar'
+import Avatar from '../components/common/Avatar'
+import { deleteAudioPost } from '../utils/deleteAudioPost'
+import { getArtistName } from '../utils/tracks'
 
-const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 const OWNER_EMAIL = 'christijerina46@gmail.com'
-
-async function deleteFromR2(key) {
-  if (!key) return
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 15000)
-    await fetch(`${WORKER_URL}/${key}`, { method: 'DELETE', signal: controller.signal })
-    clearTimeout(timeout)
-  } catch {}
-}
 
 const TABS = [
   { id: 'dashboard', label: 'Overview',    icon: BarChart2 },
@@ -192,15 +183,21 @@ export default function AdminPage() {
   async function deleteAudioConfirmed() {
     if (!confirmDeletePost) return
     setDeletingPost(true)
+    // Shared helper: R2 files (via the existing Worker), the Firestore doc,
+    // the creator's upload count and unused album artwork.
+    let failed = null
+    await deleteAudioPost(confirmDeletePost, { onError: msg => { failed = msg } })
+    if (failed) {
+      toast.error(failed)
+      setDeletingPost(false)
+      return
+    }
     try {
-      if (confirmDeletePost.r2AudioKey) await deleteFromR2(confirmDeletePost.r2AudioKey)
-      if (confirmDeletePost.r2CoverKey) await deleteFromR2(confirmDeletePost.r2CoverKey)
-      await deleteDoc(doc(db, 'audioPosts', confirmDeletePost.id))
       await logAction('delete_audio', confirmDeletePost.id, `Deleted by admin: ${confirmDeletePost.title}`)
-      toast.success('Audio deleted.')
-      setConfirmDeletePost(null)
-    } catch { toast.error('Failed to delete.') }
-    finally { setDeletingPost(false) }
+    } catch { /* logging is best effort */ }
+    toast.success('Audio deleted.')
+    setConfirmDeletePost(null)
+    setDeletingPost(false)
   }
 
   async function hideAudio(post, hidden) {
@@ -264,7 +261,9 @@ export default function AdminPage() {
   const filteredAudio = audioSearch
     ? audioPosts.filter(p =>
         p.title?.toLowerCase().includes(audioSearch.toLowerCase()) ||
-        p.creatorName?.toLowerCase().includes(audioSearch.toLowerCase()))
+        p.creatorName?.toLowerCase().includes(audioSearch.toLowerCase()) ||
+        p.artistName?.toLowerCase().includes(audioSearch.toLowerCase()) ||
+        p.albumName?.toLowerCase().includes(audioSearch.toLowerCase()))
     : audioPosts
 
   const filteredUsers = userSearch
@@ -289,7 +288,6 @@ export default function AdminPage() {
   // ──────────────────────────────────────────────────────────────────────
   return (
     <div className="page-enter">
-      <TopBar />
       <div className="container" style={{ paddingTop: '1rem', paddingBottom: '6rem' }}>
 
         {/* ── Header ── */}
@@ -521,11 +519,7 @@ export default function AdminPage() {
             {filteredUsers.map(u => (
               <div key={u.id} className="card" style={{ padding: '0.875rem', marginBottom: '0.6rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <img
-                    src={u.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-                    className="avatar avatar-sm"
-                    alt={u.displayName}
-                  />
+                  <Avatar src={u.photoURL} name={u.displayName} size={32} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '0.875rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {u.displayName}
@@ -796,7 +790,7 @@ function AdminAudioRow({ post, onDelete, onHide }) {
             {post.title}
           </div>
           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-            by {post.creatorName} · {post.likeCount || 0} likes
+            by {getArtistName(post) || 'unknown artist'}{post.albumName ? ` · ${post.albumName}` : ''} · {post.likeCount || 0} likes
             {post.hidden && <span style={{ marginLeft: '0.35rem', color: 'var(--warning)' }}>· Hidden</span>}
           </div>
         </div>

@@ -8,12 +8,15 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { Send, Trash2, Flag, X } from 'lucide-react'
 import ReportModal from '../ui/ReportModal'
+import Avatar from '../common/Avatar'
+import { useUI } from '../../contexts/UIContext'
 import ConfirmModal from '../ui/ConfirmModal'
 import { formatDistanceToNow } from 'date-fns'
 
 export default function CommentsSection({ audioId, ownerId, audioTitle }) {
   const { user, profile } = useAuth()
   const toast = useToast()
+  const { openAuth } = useUI()
   const [comments, setComments] = useState([])
   const [text, setText] = useState('')
   const [loading, setLoading] = useState(false)
@@ -35,7 +38,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!user) { toast.info('Please sign in to comment.'); return }
+    if (!user) { openAuth('Sign in to join the conversation.'); return }
     const trimmed = text.trim()
     if (!trimmed) return
     if (trimmed.length > 500) { toast.error('Comment must be under 500 characters.'); return }
@@ -117,11 +120,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
       {/* Input */}
       {user ? (
         <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-          <img
-            src={profile?.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(profile?.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-            className="avatar avatar-sm"
-            alt=""
-          />
+          <Avatar src={profile?.photoURL} name={profile?.displayName} size={36} />
           <div style={{ flex: 1, position: 'relative' }}>
             <textarea
               value={text}
@@ -147,7 +146,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
         </form>
       ) : (
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-          <a href="#" onClick={e => { e.preventDefault(); toast.info('Sign in to comment.') }}>Sign in</a> to leave a comment.
+          <a href="#" onClick={e => { e.preventDefault(); openAuth('Sign in to join the conversation.') }}>Sign in</a> to leave a comment.
         </p>
       )}
 
@@ -155,12 +154,7 @@ export default function CommentsSection({ audioId, ownerId, audioTitle }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         {visibleComments.map(comment => (
           <div key={comment.id} style={{ display: 'flex', gap: '0.65rem' }}>
-            <img
-              src={comment.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(comment.displayName || 'U')}&background=1a1a2e&color=00aaff&bold=true`}
-              className="avatar avatar-sm"
-              alt=""
-              style={{ flexShrink: 0 }}
-            />
+            <Avatar src={comment.photoURL} name={comment.displayName} size={36} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
                 <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>{comment.displayName}</span>
