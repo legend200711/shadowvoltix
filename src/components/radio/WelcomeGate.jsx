@@ -49,6 +49,7 @@ export default function WelcomeGate({ onDone }) {
           type="button"
           className="btn btn-primary welcome__listen"
           onClick={() => { done('listen'); powerOn() }}
+          data-radio-control
         >
           <Play size={18} aria-hidden="true" /> Just listen
         </button>

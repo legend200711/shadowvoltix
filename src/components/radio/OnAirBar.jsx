@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Power, Radio } from 'lucide-react'
-import { useRadio, useRadioActions } from '../../contexts/RadioContext'
+import { useRadio, useRadioActions, tapWord } from '../../contexts/RadioContext'
 
 /** Slim "on air" strip shown on every page except the radio itself. */
 export default function OnAirBar() {
@@ -43,13 +43,14 @@ export default function OnAirBar() {
         type="button"
         className={`onair-bar__power${power ? ' is-on' : ''}`}
         onClick={togglePower}
+        data-radio-control
         aria-pressed={power}
         aria-label={power ? 'Turn the radio off' : 'Turn the radio on'}
       >
         <Power size={16} aria-hidden="true" />
       </button>
       <Link to="/" className="onair-bar__info">
-        <span className="onair-bar__label"><Radio size={12} aria-hidden="true" /> {station.freq} FM · {power ? 'Listening live' : 'On air'}</span>
+        <span className={`onair-bar__label${status === 'blocked' ? ' is-waiting' : ''}`}><Radio size={12} aria-hidden="true" /> {station.freq} FM · {power ? 'Listening live' : status === 'blocked' ? `${tapWord()} anywhere to listen` : 'On air'}</span>
         <span className="onair-bar__song truncate">{text}</span>
       </Link>
     </div>

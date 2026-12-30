@@ -184,7 +184,8 @@
           if (hidden) return;
           hidden = true;
           var s = document.getElementById('splash');
-          if (s) { s.style.opacity = '0'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 320); }
+          // Click-through while it fades, so the first tap reaches the app.
+          if (s) { s.style.opacity = '0'; s.style.pointerEvents = 'none'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 320); }
         }
         function showMessage(html) {
           var m = document.getElementById('splash-msg');

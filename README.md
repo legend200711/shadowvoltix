@@ -148,6 +148,7 @@ src/
 | Feature | Status |
 |---------|--------|
 | Live radio: every listener hears the same song at the same moment | ✅ |
+| Plays by itself when the site opens (setting: "Play when the site opens") | ✅ |
 | Welcome choice on first visit: just listen, or create an account to submit | ✅ |
 | Listening without an account | ✅ |
 | 90s hi-fi receiver: glowing display, tuning dial, VU meters, power, volume | ✅ |
@@ -170,7 +171,8 @@ src/
 - **The station is one Firestore document**, `appConfig/radio`, which the existing rules already let anyone read and only the admin write. No rules, indexes, Firebase settings or Cloudflare settings were changed for the radio.
 - **Submissions** are saved as hidden posts with `radioReview: 'pending'`, so they are not public until approved. Approving adds the song to the station and makes the post visible; declining keeps it hidden. The artist gets a notification either way.
 - **Changes never interrupt listeners:** approving, removing or reordering songs, or switching shuffle, keeps the song that is playing.
-- **Browsers need one tap before they play sound**, so the radio starts when the visitor presses "Just listen" or POWER.
+- **The radio switches itself on when the site opens.** Where the browser allows sound straight away (for example Chrome for regular listeners, or the installed app), it plays with no tap. Browsers that hold sound back until the visitor interacts (most first visits, iPhones) get the first tap, click or key press anywhere: the display says "Tap anywhere to tune in" and nothing downloads while it waits. No website can play sound before that first interaction where the browser forbids it.
+- **It stays polite:** POWER off (or "Not now") is remembered in that tab until it is closed; only one open tab plays at a time; with Low-Data Mode it waits for POWER; and Settings → "Play when the site opens" turns it off on that device.
 
 ### Known limitations
 

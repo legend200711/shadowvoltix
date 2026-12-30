@@ -29,3 +29,16 @@ export const safeStorage = {
     try { return this.set(key, JSON.stringify(value)) } catch { return false }
   },
 }
+
+/** A yes/no flag for this tab only (sessionStorage: kept on reload, gone when the tab closes). */
+export const sessionFlag = {
+  get(key) {
+    try { return typeof window !== 'undefined' && window.sessionStorage.getItem(key) === '1' } catch { return false }
+  },
+  set(key, on) {
+    try {
+      if (on) window.sessionStorage.setItem(key, '1')
+      else window.sessionStorage.removeItem(key)
+    } catch { /* ignore */ }
+  },
+}

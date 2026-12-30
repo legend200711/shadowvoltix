@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useSettings } from './SettingsContext'
-import { safeStorage } from '../utils/storage'
+import { safeStorage, sessionFlag } from '../utils/storage'
 import { subscribeStation } from '../radio/station'
 import { locate, nextAfter, upcoming, recent } from '../radio/schedule'
 import { stationNow, syncClock, clockOffset } from '../radio/clock'
@@ -13,8 +13,14 @@ import { stationNow, syncClock, clockOffset } from '../radio/clock'
 // listeners hear the same thing. Nothing is pre-downloaded or cached by the
 // app; only the song on air is streamed, straight from the existing storage.
 //
+// The radio switches itself on when the site opens (unless the listener turned
+// that off, switched the radio off in this tab, or another tab is playing).
+// Browsers only allow sound after the visitor has interacted with the page, so
+// where the browser holds it back, the first tap, click or key press anywhere
+// starts it — play() runs inside that event, which iOS requires.
+//
 // Status: off | tuning | playing | empty (nothing on air) | offline |
-//         blocked (the browser wants a tap) | error (station unreachable)
+//         blocked (the browser wants a tap first) | error (station unreachable)
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ActionsContext = createContext(null)
@@ -27,6 +33,11 @@ const DRIFT_RESEEK_S = 4           // re-seek once if playback is this far from 
 const STALL_MS = 15000
 const RECOVER_MS = 20000           // every song failing: try again after this
 const VOLUME_KEY = 'sv_volume_v1'
+const OFF_KEY = 'sv_radio_off_v1'  // this tab: the listener switched the radio off
+const AUTOSTART_MS = 250           // other open tabs get this long to say they are playing
+const TAB_CHANNEL = 'sv-radio-v1'  // one tab plays the radio at a time
+// Events that let a browser start sound; the first one starts a waiting radio.
+const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']
 // 10 ms of silence: played inside the tap when the station has not loaded yet,
 // so mobile browsers allow the real song to start a moment later.
 const SILENCE = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
@@ -61,7 +72,7 @@ function imageType(url) {
 }
 
 export function RadioProvider({ children }) {
-  const { lowData } = useSettings()
+  const { lowData, autoplay } = useSettings()
   const [station, setStation] = useState(null)
   const [stationError, setStationError] = useState(null)
   const [power, setPower] = useState(false)
@@ -71,6 +82,8 @@ export function RadioProvider({ children }) {
   const [muted, setMuted] = useState(false)
   const [volumeSupported] = useState(detectVolumeSupport)
   const [clock, setClock] = useState(() => ({ now: stationNow(), elapsed: 0 }))
+  const [elsewhere, setElsewhere] = useState(false) // another tab is playing the radio
+  const [tabId] = useState(() => Math.random().toString(36).slice(2, 10))
 
   const audioRef = useRef(null)
   const stationRef = useRef(null)
@@ -85,8 +98,16 @@ export function RadioProvider({ children }) {
   const lowDataRef = useRef(lowData)
   const baseTitle = useRef(typeof document !== 'undefined' ? document.title : '')
   const tunedOffset = useRef(0)
+  const waitingRef = useRef(false)      // switched on, but the browser wants a tap first
+  const autoplayRef = useRef(autoplay)
+  const sinceRef = useRef(0)            // when this tab switched on (the newest tab keeps playing)
+  const announcedRef = useRef(false)    // other tabs know this tab is playing
+  const otherTabs = useRef(new Map())   // other tabs that are playing: id → since
+  const channelRef = useRef(null)
+  const unreachableRef = useRef(false)  // the station could not be reached (offline) and has not loaded
 
   useEffect(() => { lowDataRef.current = lowData }, [lowData])
+  useEffect(() => { autoplayRef.current = autoplay }, [autoplay])
 
   // All behaviour lives in `api`, rebuilt every render and read through a ref,
   // so long-lived listeners always call the latest functions.
@@ -131,6 +152,16 @@ export function RadioProvider({ children }) {
 
   const liveOffset = slot => Math.max(0, (stationNow() - slot.startsAt) / 1000)
 
+  const post = msg => {
+    try { if (channelRef.current) channelRef.current.postMessage({ ...msg, id: tabId }) } catch { /* ignore */ }
+  }
+
+  /** This tab stopped playing: let the other tabs know. */
+  const markStopped = () => {
+    sinceRef.current = 0
+    if (announcedRef.current) { announcedRef.current = false; post({ type: 'stopped' }) }
+  }
+
   const unload = () => {
     const a = audioRef.current
     if (!a) return
@@ -143,11 +174,15 @@ export function RadioProvider({ children }) {
     const name = err && err.name
     if (name === 'AbortError') return // replaced by a newer source
     if (name === 'NotAllowedError') {
-      // The browser wants a tap first (autoplay rules).
+      // The browser wants a tap first (autoplay rules): the next tap, click or
+      // key press anywhere starts the radio (see onGesture).
       clearTimers()
       powerRef.current = false
       playingRef.current = null
+      waitingRef.current = true
+      markStopped()
       setPower(false)
+      unload() // nothing downloads while it waits
       setStatus('blocked')
       return
     }
@@ -201,7 +236,8 @@ export function RadioProvider({ children }) {
       playingRef.current = null
       unload()
       showSlot(null)
-      setStatus(powerRef.current ? 'empty' : 'off')
+      // No station yet: offline while it can't be reached, otherwise still tuning in.
+      setStatus(powerRef.current ? (stationRef.current ? 'empty' : unreachableRef.current ? 'offline' : 'tuning') : 'off')
       return
     }
     showSlot(slot)
@@ -280,8 +316,12 @@ export function RadioProvider({ children }) {
   const powerOn = () => {
     const a = audioRef.current
     if (!a) return
+    waitingRef.current = false
+    sessionFlag.set(OFF_KEY, false)
+    if (powerRef.current && playingRef.current && !a.paused) return // already playing
     clearTimers()
     powerRef.current = true
+    sinceRef.current = Date.now()
     setPower(true)
     retryRef.current = 0
     skippedRef.current = 0
@@ -293,12 +333,13 @@ export function RadioProvider({ children }) {
     if (!slot) {
       // Station still loading (or nothing on air): unlock audio during this tap.
       playingRef.current = null
-      setStatus(stationRef.current ? 'empty' : 'tuning')
+      const offline = unreachableRef.current || (typeof navigator !== 'undefined' && navigator.onLine === false)
+      setStatus(stationRef.current ? 'empty' : offline ? 'offline' : 'tuning')
       try {
         switchingRef.current = true
         a.src = SILENCE
         const p = a.play()
-        if (p && p.catch) p.catch(() => {})
+        if (p && p.catch) p.catch(err => { if (err && err.name === 'NotAllowedError') onPlayRejected(err) })
       } catch { /* ignore */ }
       return
     }
@@ -308,12 +349,90 @@ export function RadioProvider({ children }) {
 
   const powerOff = () => {
     clearTimers()
+    waitingRef.current = false
     powerRef.current = false
     playingRef.current = null
+    markStopped()
     setPower(false)
     unload()
     setStatus('off')
     showSlot(stationRef.current ? locate(stationRef.current, stationNow()) : null)
+  }
+
+  /** The listener switched the radio off: it stays off on reload in this tab. */
+  const switchOff = () => {
+    sessionFlag.set(OFF_KEY, true)
+    powerOff()
+  }
+
+  /** "Not now": stop waiting for a tap, and stay off on reload in this tab. */
+  const stayOff = () => {
+    if (!waitingRef.current) return
+    waitingRef.current = false
+    sessionFlag.set(OFF_KEY, true)
+    setStatus('off')
+  }
+
+  /** The site just opened: switch on by itself, unless the listener said not to. */
+  const autoStart = () => {
+    if (powerRef.current || waitingRef.current || !autoplayRef.current) return
+    if (sessionFlag.get(OFF_KEY) || otherTabs.current.size > 0) return
+    powerOn()
+  }
+
+  /** The first tap, click or key press anywhere starts a radio that is waiting for one. */
+  const onGesture = e => {
+    if (!waitingRef.current || !e.isTrusted) return
+    // Browsers allow sound from a mouse press, the end of a touch, or a key (not Escape).
+    if (e.type === 'pointerdown' && e.pointerType !== 'mouse') return
+    if (e.type === 'pointerup' && e.pointerType === 'mouse') return
+    if (e.type === 'keydown' && (e.key === 'Escape' || e.key === 'Esc')) return
+    const t = e.target
+    // The radio's own buttons (and other players) switch the radio themselves.
+    const own = t && typeof t.closest === 'function' && t.closest('[data-radio-control], audio, video')
+    if (own && (e.type !== 'keydown' || e.key === 'Enter' || e.key === ' ')) return
+    powerOn()
+  }
+
+  /** Another player on the page started (an admin preview): the radio gives way. */
+  const onOtherMedia = e => {
+    const el = e.target
+    if (el === audioRef.current || !el || el.muted) return
+    if (powerRef.current) powerOff()
+    else if (waitingRef.current) { waitingRef.current = false; setStatus('off') }
+  }
+
+  /** Other open tabs of the site: only one plays the radio at a time. */
+  const onTabMessage = msg => {
+    if (!msg || !msg.id || msg.id === tabId) return
+    if (msg.type === 'hello') {
+      if (announcedRef.current) post({ type: 'playing', since: sinceRef.current })
+    } else if (msg.type === 'playing') {
+      const mine = sinceRef.current
+      // Both switched on: the tab switched on last keeps playing.
+      if (powerRef.current && mine && (mine > msg.since || (mine === msg.since && tabId > msg.id))) return
+      otherTabs.current.set(msg.id, msg.since)
+      setElsewhere(true)
+      if (powerRef.current) powerOff()
+      else if (waitingRef.current) { waitingRef.current = false; setStatus('off') }
+    } else if (msg.type === 'stopped') {
+      otherTabs.current.delete(msg.id)
+      setElsewhere(otherTabs.current.size > 0)
+    }
+  }
+
+  /** Switched on but the station can't be reached: say so instead of tuning forever. */
+  const onStationError = err => {
+    if (!err || err.code !== 'unavailable' || stationRef.current) return
+    unreachableRef.current = true
+    if (powerRef.current) setStatus('offline')
+  }
+
+  /** Playback really started: tell the other tabs (once per switch-on). */
+  const announce = () => {
+    if (announcedRef.current || !powerRef.current) return
+    announcedRef.current = true
+    post({ type: 'playing', since: sinceRef.current })
   }
 
   const setVolume = v => {
@@ -337,6 +456,7 @@ export function RadioProvider({ children }) {
   /** Station document changed (approval, removal, reorder…). */
   const onStation = st => {
     stationRef.current = st
+    unreachableRef.current = false
     const slot = locate(st, stationNow())
     if (!powerRef.current) { showSlot(slot); return }
     if (!slot) { retune(); return }
@@ -374,7 +494,10 @@ export function RadioProvider({ children }) {
     setClock({ now, elapsed })
   }
 
-  api.current = { powerOn, powerOff, retune, advance, seekLive, handleFailure, startStallWatch, onStation, tick, setVolume, toggleMute }
+  api.current = {
+    powerOn, powerOff, switchOff, stayOff, autoStart, onGesture, onOtherMedia, onTabMessage, onStationError, announce, markStopped, post,
+    retune, advance, seekLive, handleFailure, startStallWatch, onStation, tick, setVolume, toggleMute,
+  }
 
   // ── the station document (one small live document) ───────────────────────
   useEffect(() => {
@@ -382,7 +505,11 @@ export function RadioProvider({ children }) {
     try {
       unsub = subscribeStation(
         st => { setStationError(null); setStation(st); api.current.onStation(st) },
-        err => { console.warn('[Radio] station unavailable', err && err.code); setStationError(err || new Error('unavailable')) },
+        err => {
+          console.warn('[Radio] station unavailable', err && err.code)
+          setStationError(err || new Error('unavailable'))
+          api.current.onStationError(err)
+        },
       )
     } catch (err) {
       setStationError(err)
@@ -408,6 +535,7 @@ export function RadioProvider({ children }) {
         clearTimer('stall')
         healthy()
         setStatus('playing')
+        api.current.announce()
         try { navigator.mediaSession.playbackState = 'playing' } catch { /* ignore */ }
         if (!reseekedRef.current && !slot.early) {
           const target = liveOffset(slot)
@@ -440,6 +568,7 @@ export function RadioProvider({ children }) {
         clearTimers()
         powerRef.current = false
         playingRef.current = null
+        api.current.markStopped()
         setPower(false)
         setStatus('off')
         try { navigator.mediaSession.playbackState = 'paused' } catch { /* ignore */ }
@@ -484,8 +613,8 @@ export function RadioProvider({ children }) {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return undefined
     const handlers = {
       play: () => api.current.powerOn(),
-      pause: () => api.current.powerOff(),
-      stop: () => api.current.powerOff(),
+      pause: () => api.current.switchOff(),
+      stop: () => api.current.switchOff(),
       // Live radio: no seeking or skipping.
       seekto: null, seekbackward: null, seekforward: null, previoustrack: null, nexttrack: null,
     }
@@ -499,12 +628,49 @@ export function RadioProvider({ children }) {
     }
   }, [])
 
+  // ── switch on by itself when the site opens ───────────────────────────────
+  useEffect(() => {
+    const id = setTimeout(() => api.current.autoStart(), AUTOSTART_MS)
+    return () => clearTimeout(id)
+  }, [])
+
+  // ── the first tap anywhere starts a radio that is waiting for one ────────
+  useEffect(() => {
+    const opts = { capture: true, passive: true }
+    const onGesture = e => api.current.onGesture(e)
+    const onPlay = e => api.current.onOtherMedia(e)
+    GESTURES.forEach(type => document.addEventListener(type, onGesture, opts))
+    document.addEventListener('play', onPlay, true) // media events don't bubble; capture sees them
+    return () => {
+      GESTURES.forEach(type => document.removeEventListener(type, onGesture, opts))
+      document.removeEventListener('play', onPlay, true)
+    }
+  }, [])
+
+  // ── other open tabs: one plays at a time ──────────────────────────────────
+  useEffect(() => {
+    if (typeof BroadcastChannel !== 'function') return undefined
+    let ch
+    try { ch = new BroadcastChannel(TAB_CHANNEL) } catch { return undefined }
+    channelRef.current = ch
+    ch.onmessage = e => api.current.onTabMessage(e.data)
+    api.current.post({ type: 'hello' }) // a tab that is playing answers before autoStart runs
+    const bye = () => api.current.markStopped()
+    window.addEventListener('pagehide', bye)
+    return () => {
+      window.removeEventListener('pagehide', bye)
+      channelRef.current = null
+      try { ch.close() } catch { /* ignore */ }
+    }
+  }, [])
+
   useEffect(() => () => clearTimers(), [])
 
   const actions = useMemo(() => ({
     powerOn: () => api.current.powerOn(),
     powerOff: () => api.current.powerOff(),
-    togglePower: () => (powerRef.current ? api.current.powerOff() : api.current.powerOn()),
+    togglePower: () => (powerRef.current ? api.current.switchOff() : api.current.powerOn()),
+    stayOff: () => api.current.stayOff(),
     setVolume: v => api.current.setVolume(v),
     toggleMute: () => api.current.toggleMute(),
     retune: () => api.current.retune(),
@@ -512,8 +678,8 @@ export function RadioProvider({ children }) {
 
   const state = useMemo(() => ({
     station, stationError, stationReady: !!station, power, status, current,
-    volume, muted, volumeSupported,
-  }), [station, stationError, power, status, current, volume, muted, volumeSupported])
+    volume, muted, volumeSupported, elsewhere,
+  }), [station, stationError, power, status, current, volume, muted, volumeSupported, elsewhere])
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -531,6 +697,11 @@ function useRequired(ctx, name) {
   const v = useContext(ctx)
   if (!v) throw new Error(`${name} must be used inside RadioProvider`)
   return v
+}
+
+/** "Tap" on touch screens, "Click" with a mouse: for "… anywhere to listen". */
+export function tapWord() {
+  try { return window.matchMedia('(any-pointer: coarse)').matches ? 'Tap' : 'Click' } catch { return 'Tap' }
 }
 
 export function useRadioActions() { return useRequired(ActionsContext, 'useRadioActions') }

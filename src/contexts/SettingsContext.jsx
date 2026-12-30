@@ -81,6 +81,9 @@ export function resolveSettings(stored, device = detectDevice()) {
     liteMode,
     atmosphere,
     atmosphereLevel: resolveAtmosphere(atmosphere, { lowData, liteMode }, device),
+    // The radio switches itself on when the site opens; with Low-Data Mode it
+    // waits for POWER unless the listener chose otherwise.
+    autoplay: typeof s.autoplay === 'boolean' ? s.autoplay : !lowData,
     autoAdvance: s.autoAdvance !== false,
   }
 }
@@ -138,7 +141,7 @@ export function SettingsProvider({ children }) {
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }
 
-const FALLBACK = { lowData: false, liteMode: false, atmosphere: 'auto', atmosphereLevel: 'static', autoAdvance: true, device: {}, isExplicit: () => false, setSetting: () => {}, resetSetting: () => {} }
+const FALLBACK = { lowData: false, liteMode: false, atmosphere: 'auto', atmosphereLevel: 'static', autoplay: true, autoAdvance: true, device: {}, isExplicit: () => false, setSetting: () => {}, resetSetting: () => {} }
 
 export function useSettings() {
   return useContext(SettingsContext) || FALLBACK
