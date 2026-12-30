@@ -214,11 +214,14 @@ export async function shrinkWav(file, plan, { cancelled } = {}) {
   // A 16-bit file that only loses extra chunks is copied exactly: no dither.
   const dither = plan.tag === 1 && plan.bits === 16 && factor === 1 ? () => 0 : ditherSource()
   const parts = [wavHeader(channels, plan.rate, outFrames * channels * 2)]
+  // Halving the rate costs more per sample: smaller pieces keep each one short on slow phones.
+  const step = factor > 1 ? CHUNK_FRAMES / (2 * factor) : CHUNK_FRAMES
   let batch = []
+  let batchBytes = 0
   let written = 0
-  for (let start = 0; start < frames; start += CHUNK_FRAMES) {
+  for (let start = 0; start < frames; start += step) {
     if (cancelled && cancelled()) throw Object.assign(new Error('Upload cancelled.'), { aborted: true })
-    const n = Math.min(CHUNK_FRAMES, frames - start)
+    const n = Math.min(step, frames - start)
     const last = start + n >= frames
     const buf = await file.slice(offset + start * blockAlign, offset + (start + n) * blockAlign).arrayBuffer()
     const chans = decodeChunk(buf, plan, n).map((x, c) => chains[c].reduce((acc, stage) => stage(acc, last), x))
@@ -231,9 +234,10 @@ export async function shrinkWav(file, plan, { cancelled } = {}) {
       }
     }
     batch.push(pcm)
+    batchBytes += pcm.byteLength
     written += len
     // Hand finished audio to the browser's Blob storage every few MB, so memory stays low.
-    if (batch.length >= 32) { parts.push(new Blob(batch)); batch = [] }
+    if (batchBytes >= 8 * 1024 * 1024) { parts.push(new Blob(batch)); batch = []; batchBytes = 0 }
   }
   if (batch.length) parts.push(new Blob(batch))
   const blob = new Blob(parts, { type: 'audio/wav' })
