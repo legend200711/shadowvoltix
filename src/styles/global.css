@@ -1813,7 +1813,7 @@ a:focus-visible, button:focus-visible, [role="tab"]:focus-visible { outline: 2px
 .guide-empty { display: flex; align-items: flex-start; }
 .guide-empty > svg { flex-shrink: 0; margin: 0.2rem 0.8rem 0 0; color: var(--neon-blue); }
 .guide__title { margin-bottom: 0.3rem; font-family: var(--font-ui); font-size: 1.1rem; }
-.guide-empty p { margin-bottom: 0.75rem; font-size: 0.88rem; }
+.guide-empty p { margin-bottom: 0; font-size: 0.88rem; }
 
 /* ── First-visit welcome ────────────────────────────────── */
 .welcome {

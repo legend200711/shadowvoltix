@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { Radio } from 'lucide-react'
 import { useRadio, useRadioClock, useProgramGuide } from '../../contexts/RadioContext'
 import { useSettings } from '../../contexts/SettingsContext'
@@ -47,7 +46,6 @@ export default function ProgramGuide() {
           <div>
             <h2 className="guide__title">The station is getting ready</h2>
             <p className="text-muted">No songs are on air yet. Every song is reviewed by the station before it plays — be one of the first.</p>
-            <Link to="/submit" className="btn btn-primary btn-sm">Submit your music</Link>
           </div>
         </div>
       </section>
@@ -103,7 +101,7 @@ export default function ProgramGuide() {
 
       <p className="guide__note">
         {entries.length} song{entries.length === 1 ? '' : 's'} on air · {length} of music ·
-        every song is approved by the station · <Link to="/submit">Submit yours</Link>
+        every song is approved by the station
       </p>
     </section>
   )

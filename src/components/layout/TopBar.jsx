@@ -1,6 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import { LogIn, LogOut, Shield, Download, Bell, Settings, Radio, Mic2, UserCog } from 'lucide-react'
+import { LogIn, LogOut, Shield, Download, Bell, Settings, Radio, UserCog } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { useUI } from '../../contexts/UIContext'
@@ -45,7 +45,6 @@ export default function TopBar() {
 
         <nav className="topbar__nav" aria-label="Main">
           <NavLink to="/" end className="topbar__link"><Radio size={15} aria-hidden="true" /><span>Radio</span></NavLink>
-          <NavLink to="/submit" className="topbar__link"><Mic2 size={15} aria-hidden="true" /><span>Submit</span></NavLink>
         </nav>
 
         <div className="topbar__actions">
@@ -87,7 +86,6 @@ export default function TopBar() {
                       <div className="truncate"><strong>{name}</strong></div>
                       <div className="menu-popover__email truncate">{user.email}</div>
                     </div>
-                    <button role="menuitem" onClick={go('/submit')}><Mic2 size={14} /> Submit music</button>
                     <button role="menuitem" onClick={go('/submit?view=mine')}><Bell size={14} /> My submissions</button>
                     <button role="menuitem" onClick={() => { setShowMenu(false); setShowProfile(true) }}><UserCog size={14} /> Edit profile</button>
                     <button role="menuitem" onClick={() => { setShowMenu(false); openSettings() }}><Settings size={14} /> Settings</button>
