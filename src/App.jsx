@@ -1,42 +1,39 @@
-import { lazy, Suspense } from 'react'
-import { HashRouter as BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense, lazy, useEffect } from 'react'
+import { HashRouter as BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
-import { PlayerProvider } from './contexts/PlayerContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { SettingsProvider } from './contexts/SettingsContext'
-import { FavoritesProvider } from './contexts/FavoritesContext'
-import HomePage from './pages/HomePage'
-import DiscoverPage from './pages/DiscoverPage'
-import PlayerPage from './pages/PlayerPage'
-import ProfilePage from './pages/ProfilePage'
-import GlobalModals from './components/layout/GlobalModals'
-import SideNav from './components/layout/SideNav'
-import MiniPlayer from './components/audio/MiniPlayer'
-import AudioEngine from './components/audio/AudioEngine'
+import { UIProvider } from './contexts/UIContext'
+import { NotificationsProvider } from './contexts/NotificationsContext'
+import { StudioProvider } from './contexts/StudioContext'
+import { RadioProvider } from './contexts/RadioContext'
+import RadioPage from './pages/RadioPage'
+import TopBar from './components/layout/TopBar'
+import GlobalSheets from './components/layout/GlobalSheets'
+import OnAirBar from './components/radio/OnAirBar'
+import ErrorBoundary from './components/common/ErrorBoundary'
+import OfflineBanner from './components/common/OfflineBanner'
 import DiagPanel from './components/ui/DiagPanel'
-import StormBackdrop from './components/theme/StormBackdrop'
 import UpdateBanner from './components/ui/UpdateBanner'
+import StormBackdrop from './components/theme/StormBackdrop'
 import { useAppVersion } from './hooks/useAppVersion'
 import { Shield } from 'lucide-react'
 import './styles/global.css'
 import './styles/reaper.css'
 
-// Less-used pages are split into their own chunks so the first load stays
-// small on older phones. The admin dashboard is only ever downloaded by the owner.
+// Submitting and the station admin are downloaded only when opened.
+const StudioPage = lazy(() => import('./pages/StudioPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
-const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
-const AlbumPage = lazy(() => import('./pages/AlbumPage'))
-const ArtistPage = lazy(() => import('./pages/ArtistPage'))
-const LibraryPage = lazy(() => import('./pages/LibraryPage'))
-const PlaylistPage = lazy(() => import('./pages/PlaylistPage'))
-const SettingsPage = lazy(() => import('./pages/SettingsPage'))
-const AlbumsPage = lazy(() => import('./pages/AlbumsPage'))
-const ArtistsPage = lazy(() => import('./pages/ArtistsPage'))
-const FavoritesPage = lazy(() => import('./pages/FavoritesPage'))
-
-const PageFallback = () => <div className="page-loading"><div className="spinner" /></div>
 
 const OWNER_EMAIL = 'christijerina46@gmail.com'
+
+function PageFallback() {
+  return (
+    <div className="page-center" aria-busy="true">
+      <div className="spinner" aria-label="Loading" />
+    </div>
+  )
+}
 
 // Protected route: renders AdminPage only for the owner account.
 // Any other authenticated or unauthenticated user sees an access-denied screen.
@@ -72,75 +69,61 @@ function AdminRoute() {
     )
   }
 
-  return <Suspense fallback={<PageFallback />}><AdminPage /></Suspense>
+  return <AdminPage />
 }
 
-// Gate: don't render any page until Firebase Auth has resolved.
-// This prevents ProfilePage from showing "not found" while auth is still initialising.
+// Listening never waits for sign-in: the radio plays straight away and only
+// submitting music needs an account.
 function AppShell() {
-  const { loading } = useAuth()
   // Global hard update — silently watches Firestore for a new requiredVersion
   useAppVersion()
+  const location = useLocation()
+  const navigate = useNavigate()
 
-  if (loading) {
-    return (
-      <div style={{
-        position: 'fixed', inset: 0,
-        background: 'rgba(1,3,9,0.55)',
-        display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center',
-        gap: '1rem', zIndex: 9000
-      }}>
-        <div style={{
-          fontFamily: 'var(--font-brand)',
-          fontSize: 'clamp(0.7rem, 3vw, 0.9rem)',
-          fontWeight: 900,
-          letterSpacing: '0.15em',
-          textTransform: 'uppercase',
-          color: 'var(--neon-blue)',
-          textShadow: '0 0 20px rgba(0,170,255,0.5)',
-          textAlign: 'center',
-          lineHeight: 1.2
-        }}>
-          SHADOWVOLTIX<br />AUDIO
-        </div>
-        <div className="spinner" />
-        <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', letterSpacing: '0.1em' }}>
-          INITIALIZING…
-        </p>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (typeof window.__svHideSplash === 'function') window.__svHideSplash()
+  }, [])
+
+  // PWA shortcut "Submit music" opens …/?action=upload
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search)
+      if (sp.get('action') === 'upload') {
+        sp.delete('action')
+        const q = sp.toString()
+        window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash)
+        navigate('/submit', { replace: true })
+      }
+    } catch { /* ignore */ }
+  }, [navigate])
+
+  // New page → start at the top.
+  useEffect(() => {
+    try { window.scrollTo(0, 0) } catch { /* ignore */ }
+  }, [location.pathname])
 
   return (
     <>
-      <AudioEngine />
-      <SideNav />
-      <Suspense fallback={<PageFallback />}>
-        <Routes>
-          {/* Public — no account needed */}
-          <Route path="/"               element={<HomePage />} />
-          <Route path="/discover"       element={<DiscoverPage />} />
-          <Route path="/play/:id"       element={<PlayerPage />} />
-          <Route path="/profile/:uid"   element={<ProfilePage />} />
-          <Route path="/profile"        element={<Navigate to="/" replace />} />
-          <Route path="/artist/:name"   element={<ArtistPage />} />
-          <Route path="/album/:albumId" element={<AlbumPage />} />
-          <Route path="/playlist/:uid/:playlistId" element={<PlaylistPage />} />
-          <Route path="/library"        element={<LibraryPage />} />
-          <Route path="/playlists"      element={<LibraryPage focus="playlists" />} />
-          <Route path="/albums"         element={<AlbumsPage />} />
-          <Route path="/artists"        element={<ArtistsPage />} />
-          <Route path="/favorites"      element={<FavoritesPage />} />
-          <Route path="/settings"       element={<SettingsPage />} />
-          {/* Account features (pages show a sign-in prompt for guests) */}
-          <Route path="/notifications"  element={<NotificationsPage />} />
-          <Route path="/admin"          element={<AdminRoute />} />
-          <Route path="*"               element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
-      <MiniPlayer />
-      <GlobalModals />
+      <OfflineBanner />
+      <TopBar />
+      <main id="main" className="app-main">
+        <ErrorBoundary resetKey={location.pathname}>
+          <Suspense fallback={<PageFallback />}>
+            <Routes>
+              <Route path="/"        element={<RadioPage />} />
+              <Route path="/submit"  element={<StudioPage />} />
+              <Route path="/studio"  element={<Navigate to="/submit" replace />} />
+              <Route path="/upload"  element={<Navigate to="/submit" replace />} />
+              <Route path="/notifications" element={<Navigate to="/submit?view=mine" replace />} />
+              <Route path="/admin"   element={<AdminRoute />} />
+              {/* Older links (songs, albums, artists, playlists…) open the radio. */}
+              <Route path="*"        element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+      <OnAirBar />
+      <GlobalSheets />
       <UpdateBanner />
       <DiagPanel />
     </>
@@ -154,11 +137,15 @@ export default function App() {
         <StormBackdrop />
         <AuthProvider>
           <ToastProvider>
-            <FavoritesProvider>
-              <PlayerProvider>
-                <AppShell />
-              </PlayerProvider>
-            </FavoritesProvider>
+            <UIProvider>
+              <NotificationsProvider>
+                <StudioProvider>
+                  <RadioProvider>
+                    <AppShell />
+                  </RadioProvider>
+                </StudioProvider>
+              </NotificationsProvider>
+            </UIProvider>
           </ToastProvider>
         </AuthProvider>
       </SettingsProvider>

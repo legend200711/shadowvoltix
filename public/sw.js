@@ -2,20 +2,26 @@
  * ShadowVoltix Service Worker
  *
  * Strategy: injectManifest (Workbox injects the precache manifest here).
- * - Precaches all hashed build assets (JS, CSS, HTML, images, offline.html).
- * - Runtime caches ARTWORK ONLY (Firebase Storage + R2 images), small + capped.
- * - NEVER caches audio: songs stream straight from the network (Range
- *   requests/seeking keep working, and phones don't fill up with music).
- * - Runtime caches Google Fonts.
+ * - Precaches the app shell: hashed JS/CSS, index.html, icons, offline.html.
+ *   Creator/owner-only screens are excluded in vite.config.js and are fetched
+ *   on demand instead.
+ * - Navigations get the precached app shell (works offline); if even that is
+ *   missing, the network, then the branded offline.html page.
+ * - Audio is NEVER cached or intercepted: no route matches audio, R2 or
+ *   Firebase Storage URLs, so the browser streams songs itself with native
+ *   Range-request (seeking) support and nothing large is stored on the device.
+ * - Google Fonts are cached (small, versioned files) — skipped entirely in
+ *   Low-Data Mode because the page never requests them.
  * - Responds to SKIP_WAITING messages from the app update system.
  * - Broadcasts SW_UPDATED to all clients so they can reload safely.
  * - Cleans up ALL old caches on activate — no stale assets left behind.
- * - Serves offline.html for navigation requests when the network is unavailable.
+ *
+ * Written in ES2017 syntax so older Safari/Chrome versions can parse it.
  */
 
-import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching'
+import { precacheAndRoute, cleanupOutdatedCaches, matchPrecache } from 'workbox-precaching'
 import { clientsClaim } from 'workbox-core'
-import { registerRoute, NavigationRoute, setCatchHandler } from 'workbox-routing'
+import { registerRoute, NavigationRoute } from 'workbox-routing'
 import { CacheFirst, StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 
@@ -31,50 +37,66 @@ cleanupOutdatedCaches()
 // waiting for the user to close and reopen every tab.
 clientsClaim()
 
-// ── Cache name for this SW version ────────────────────────────────────────────
-// v8: the v7 Firebase Storage cache could contain full audio files — bumping
-// the prefix makes activate delete it. v7 itself replaced the '/music/' caches.
-const CURRENT_CACHE_PREFIX = 'sv-runtime-v8'
-const ARTWORK_CACHE = `${CURRENT_CACHE_PREFIX}-artwork`
+// ── Cache names for this SW version ───────────────────────────────────────────
+// v8: audio is no longer routed through the service worker. Bumping the prefix
+// deletes the v7 runtime caches (including the old Firebase Storage cache) on
+// first activate, freeing that space on users' devices.
+// v9: the radio-only site no longer caches artwork, so the v8 artwork cache
+// left by the previous version is deleted the same way.
+const CURRENT_CACHE_PREFIX = 'sv-runtime-v9'
 const FONTS_CACHE = `${CURRENT_CACHE_PREFIX}-fonts`
 
-// Workbox's internal precache cache is named "workbox-precache-v2-<scope>"
-// (scope includes the full origin + path). We preserve any cache whose name
-// starts with "workbox-precache-v2" so Workbox can manage its own cleanup.
+// Workbox's internal precache cache is named "workbox-precache-v2-<scope>".
+// It is preserved so Workbox can manage its own cleanup.
 const WORKBOX_PRECACHE_PREFIX = 'workbox-precache-v2'
 
-// ── Navigation fallback ───────────────────────────────────────────────────────
-// The app uses HashRouter so all real navigation is to /shadowvoltix/#/... — index.html
-// is always the right shell to serve.
-// SW scope is /shadowvoltix/ so it only controls requests under that path.
-registerRoute(
-  new NavigationRoute(
-    createHandlerBoundToURL('/shadowvoltix/index.html'),
-    {
-      // Don't intercept the SW script or manifest itself
-      denylist: [/\/sw\.js$/, /\/manifest\.webmanifest$/],
-    }
+// The deployment base comes from the registration scope, so the same file works
+// on GitHub Pages ('/shadowvoltix/') and at a domain root ('/').
+const BASE_PATH = new URL(self.registration.scope).pathname
+const INDEX_URL = BASE_PATH + 'index.html'
+const OFFLINE_URL = BASE_PATH + 'offline.html'
+
+function minimalOfflineResponse() {
+  return new Response(
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Offline — ShadowVoltix</title></head>' +
+    '<body style="margin:0;padding:3rem 1rem;background:#0a0a0f;color:#e8e8f0;font-family:sans-serif;text-align:center">' +
+    '<h1 style="color:#00aaff">You are offline</h1><p>Reconnect to keep listening.</p>' +
+    '<p><a href="' + BASE_PATH + '" style="color:#00ff88">Try again</a></p></body></html>',
+    { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
   )
-)
+}
 
-// ── Runtime: artwork only (Firebase Storage + Cloudflare R2 public bucket) ────
-// Only requests the browser makes for <img> elements are cached. Audio
-// (destination 'audio', Range requests) is deliberately NOT matched, so the
-// browser streams it natively without the service worker in the way.
-// This only changes this app's own SW — Cloudflare caching is untouched.
-const isArtworkHost = (url) =>
-  url.hostname === 'firebasestorage.googleapis.com' || url.hostname.endsWith('.r2.dev')
+// ── Navigation: app shell → network → offline page ────────────────────────────
+// The app uses HashRouter, so every real navigation is to the base URL (with an
+// optional query such as ?action=upload) and index.html is always the shell.
+async function handleNavigation({ request }) {
+  try {
+    const shell = await matchPrecache(INDEX_URL)
+    if (shell) return shell
+  } catch (err) {
+    // fall through to the network
+  }
+  try {
+    return await fetch(request)
+  } catch (err) {
+    let offline = null
+    try { offline = await matchPrecache(OFFLINE_URL) } catch (e) { offline = null }
+    return offline || minimalOfflineResponse()
+  }
+}
 
 registerRoute(
-  ({ url, request }) => isArtworkHost(url) && request.destination === 'image',
-  new CacheFirst({
-    cacheName: ARTWORK_CACHE,
-    plugins: [
-      new ExpirationPlugin({
-        maxEntries: 60,
-        maxAgeSeconds: 14 * 24 * 60 * 60,
-        purgeOnQuotaError: true,   // avoid filling storage on low-end devices
-      })
+  new NavigationRoute(handleNavigation, {
+    // Never answer for the SW script, the manifest, the standalone pages or
+    // Firebase Hosting's reserved /__/ URLs.
+    denylist: [
+      /\/sw\.js$/,
+      /\/manifest\.webmanifest$/,
+      /\/offline\.html$/,
+      /\/404\.html$/,
+      /\/__\//,
     ],
   })
 )
@@ -82,7 +104,10 @@ registerRoute(
 // ── Runtime: Google Fonts ─────────────────────────────────────────────────────
 registerRoute(
   ({ url }) => url.hostname === 'fonts.googleapis.com',
-  new StaleWhileRevalidate({ cacheName: `${FONTS_CACHE}-sheets` })
+  new StaleWhileRevalidate({
+    cacheName: `${FONTS_CACHE}-sheets`,
+    plugins: [new ExpirationPlugin({ maxEntries: 4, purgeOnQuotaError: true })],
+  })
 )
 registerRoute(
   ({ url }) => url.hostname === 'fonts.gstatic.com',
@@ -90,25 +115,26 @@ registerRoute(
     cacheName: `${FONTS_CACHE}-files`,
     plugins: [
       new ExpirationPlugin({
-        maxEntries: 10,
+        maxEntries: 12,
         maxAgeSeconds: 365 * 24 * 60 * 60,
-      })
+        purgeOnQuotaError: true,
+      }),
     ],
   })
 )
 
-// ── Firestore / Firebase Auth API calls ───────────────────────────────────────
-// DO NOT cache these — they contain live user data, auth tokens, and must
-// always hit the network.  Explicitly exclude the Firebase APIs to ensure
-// no accidental caching by a default handler.
-// (No route registered means the browser default fetch is used — correct.)
+// ── Not cached, on purpose ────────────────────────────────────────────────────
+// • Audio and artwork from R2 / Firebase Storage: streamed by the browser
+//   (images use the normal HTTP cache; cross-origin <img> responses are opaque
+//   and would cost several MB of quota each if stored here).
+// • Firestore / Firebase Auth / upload Worker calls: live data and tokens.
+// No route is registered for them, so the browser's own fetch is used.
 
 // ── Install ───────────────────────────────────────────────────────────────────
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   // Do NOT call skipWaiting() here — the app controls when to activate
-  // via a SKIP_WAITING message.  This prevents a half-loaded page from
+  // via a SKIP_WAITING message. This prevents a half-loaded page from
   // suddenly being controlled by a new SW mid-session.
-  console.log('[SW] Installed — waiting for app signal to activate')
 })
 
 // ── Activate: purge every cache that doesn't belong to this SW ────────────────
@@ -119,47 +145,22 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         allCacheNames
           .filter(name =>
-            // Keep: caches belonging to this SW version
             !name.startsWith(CURRENT_CACHE_PREFIX) &&
-            // Keep: Workbox's own precache store (named "workbox-precache-v2-<scope>")
             !name.startsWith(WORKBOX_PRECACHE_PREFIX)
           )
-          .map(name => {
-            console.log('[SW] Deleting stale cache:', name)
-            return caches.delete(name)
-          })
+          .map(name => caches.delete(name))
       )
       // Notify every open ShadowVoltix tab that the new SW is now active
       const clients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' })
       clients.forEach(client => client.postMessage({ type: 'SW_UPDATED' }))
-      console.log('[SW] Activated — all stale caches cleared')
     })()
   )
 })
 
-// ── Offline fallback ──────────────────────────────────────────────────────────
-// The app shell (index.html) is precached and served by the NavigationRoute
-// above, so the app opens offline. If any navigation still fails (e.g. the
-// precache was evicted), serve the branded offline.html. (Previously a second
-// raw 'fetch' listener tried to respond to requests Workbox had already
-// answered, which threw errors in the SW.)
-setCatchHandler(async ({ request }) => {
-  if (request.mode === 'navigate') {
-    const offlinePage = await caches.match('/shadowvoltix/offline.html', { ignoreSearch: true })
-    return offlinePage || new Response(
-      '<h1>Offline</h1><p>No connection.</p>',
-      { headers: { 'Content-Type': 'text/html' } }
-    )
-  }
-  return Response.error()
-})
-
 // ── Message handler ───────────────────────────────────────────────────────────
-// The app's useAppVersion hook sends SKIP_WAITING when it detects a new version.
-// The UpdateBanner component also calls updateSW() which sends SKIP_WAITING.
+// The app's update banner sends SKIP_WAITING when the user accepts an update.
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'SKIP_WAITING') {
-    console.log('[SW] Received SKIP_WAITING — activating now')
+  if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting()
   }
 })

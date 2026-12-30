@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import {
   collection, query, onSnapshot, orderBy, limit, where,
-  doc, updateDoc, deleteDoc, getDocs, serverTimestamp, addDoc,
+  doc, updateDoc, getDocs, serverTimestamp, addDoc,
   setDoc, Timestamp
 } from 'firebase/firestore'
 import { db } from '../firebase/config'
@@ -13,28 +13,20 @@ import {
   Search, Flag, Users, BarChart2, FileText,
   CheckCircle, XCircle, AlertTriangle, Clock,
   ChevronDown, ChevronUp, MessageSquare, Settings,
-  RefreshCw, Globe, Zap
+  RefreshCw, Globe, Zap, Radio
 } from 'lucide-react'
 import { formatDistanceToNow, format, subDays } from 'date-fns'
 import ConfirmModal from '../components/ui/ConfirmModal'
-import TopBar from '../components/layout/TopBar'
-import Avatar from '../components/ui/Avatar'
-import { emitCatalogChange } from '../utils/catalogEvents'
+import Avatar from '../components/common/Avatar'
+import { deleteAudioPost } from '../utils/deleteAudioPost'
+import { getArtistName } from '../utils/tracks'
+import RadioAdmin from '../components/admin/RadioAdmin'
+import { forgetPost, keepOffAir } from '../radio/stationAdmin'
 
-const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
 const OWNER_EMAIL = 'christijerina46@gmail.com'
 
-async function deleteFromR2(key) {
-  if (!key) return
-  try {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 15000)
-    await fetch(`${WORKER_URL}/${key}`, { method: 'DELETE', signal: controller.signal })
-    clearTimeout(timeout)
-  } catch {}
-}
-
 const TABS = [
+  { id: 'radio',     label: 'Radio',       icon: Radio },
   { id: 'dashboard', label: 'Overview',    icon: BarChart2 },
   { id: 'reports',   label: 'Reports',     icon: Flag },
   { id: 'audio',     label: 'Audio',       icon: Music },
@@ -75,7 +67,7 @@ export default function AdminPage() {
   const toast = useToast()
   const navigate = useNavigate()
 
-  const [activeTab, setActiveTab] = useState('dashboard')
+  const [activeTab, setActiveTab] = useState('radio')
   const [stats, setStats]         = useState({ users: 0, newUsers7d: 0, audio: 0, recentAudio7d: 0, pendingReports: 0, hiddenAudio: 0, resolvedReports: 0, totalReports: 0, moderationActions: 0 })
   const [audioPosts, setAudioPosts] = useState([])
   const [reports, setReports]       = useState([])
@@ -194,22 +186,30 @@ export default function AdminPage() {
   async function deleteAudioConfirmed() {
     if (!confirmDeletePost) return
     setDeletingPost(true)
+    // Shared helper: R2 files (via the existing Worker), the Firestore doc,
+    // the creator's upload count and unused album artwork.
+    let failed = null
+    await deleteAudioPost(confirmDeletePost, { onError: msg => { failed = msg } })
+    if (failed) {
+      toast.error(failed)
+      setDeletingPost(false)
+      return
+    }
+    // A deleted song can't stay on the radio.
+    await forgetPost(confirmDeletePost.id).catch(err => console.warn('[Admin] station cleanup failed', err && err.code))
     try {
-      if (confirmDeletePost.r2AudioKey) await deleteFromR2(confirmDeletePost.r2AudioKey)
-      if (confirmDeletePost.r2CoverKey) await deleteFromR2(confirmDeletePost.r2CoverKey)
-      await deleteDoc(doc(db, 'audioPosts', confirmDeletePost.id))
-      emitCatalogChange('deleted', [confirmDeletePost.id])
       await logAction('delete_audio', confirmDeletePost.id, `Deleted by admin: ${confirmDeletePost.title}`)
-      toast.success('Audio deleted.')
-      setConfirmDeletePost(null)
-    } catch { toast.error('Failed to delete.') }
-    finally { setDeletingPost(false) }
+    } catch { /* logging is best effort */ }
+    toast.success('Audio deleted.')
+    setConfirmDeletePost(null)
+    setDeletingPost(false)
   }
 
   async function hideAudio(post, hidden) {
     try {
       await updateDoc(doc(db, 'audioPosts', post.id), { hidden })
-      emitCatalogChange(hidden ? 'deleted' : 'updated', [post.id])
+      // Hidden by moderation → off the air (and out of the review queue).
+      if (hidden) await keepOffAir(post).catch(err => console.warn('[Admin] station update failed', err && err.code))
       await logAction(hidden ? 'hide_audio' : 'restore_audio', post.id, post.title)
       toast.success(hidden ? 'Audio hidden.' : 'Audio restored.')
     } catch { toast.error('Failed to update.') }
@@ -268,7 +268,9 @@ export default function AdminPage() {
   const filteredAudio = audioSearch
     ? audioPosts.filter(p =>
         p.title?.toLowerCase().includes(audioSearch.toLowerCase()) ||
-        p.creatorName?.toLowerCase().includes(audioSearch.toLowerCase()))
+        p.creatorName?.toLowerCase().includes(audioSearch.toLowerCase()) ||
+        p.artistName?.toLowerCase().includes(audioSearch.toLowerCase()) ||
+        p.albumName?.toLowerCase().includes(audioSearch.toLowerCase()))
     : audioPosts
 
   const filteredUsers = userSearch
@@ -293,7 +295,6 @@ export default function AdminPage() {
   // ──────────────────────────────────────────────────────────────────────
   return (
     <div className="page-enter">
-      <TopBar />
       <div className="container" style={{ paddingTop: '1rem', paddingBottom: '6rem' }}>
 
         {/* ── Header ── */}
@@ -349,6 +350,8 @@ export default function AdminPage() {
         </div>
 
         {/* ══════════ OVERVIEW TAB ══════════ */}
+        {activeTab === 'radio' && <RadioAdmin />}
+
         {activeTab === 'dashboard' && (
           <div>
             {/* Stat grid */}
@@ -525,7 +528,7 @@ export default function AdminPage() {
             {filteredUsers.map(u => (
               <div key={u.id} className="card" style={{ padding: '0.875rem', marginBottom: '0.6rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <Avatar src={u.photoURL} name={u.displayName} size={36} />
+                  <Avatar src={u.photoURL} name={u.displayName} size={32} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '0.875rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {u.displayName}
@@ -796,7 +799,7 @@ function AdminAudioRow({ post, onDelete, onHide }) {
             {post.title}
           </div>
           <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-            by {post.creatorName} · {post.likeCount || 0} likes
+            by {getArtistName(post) || 'unknown artist'}{post.albumName ? ` · ${post.albumName}` : ''} · {post.likeCount || 0} likes
             {post.hidden && <span style={{ marginLeft: '0.35rem', color: 'var(--warning)' }}>· Hidden</span>}
           </div>
         </div>

@@ -59,9 +59,9 @@ export default defineConfig({
       // ── Web App Manifest ────────────────────────────────────────────────────
       manifest: {
         id: `${BASE}`,
-        name: 'ShadowVoltix Audio',
+        name: 'ShadowVoltix FM',
         short_name: 'ShadowVoltix',
-        description: 'Upload sounds. Drop beats. Find something new. Music, remixes, DJ mixes, comedy, podcasts, and more.',
+        description: 'Live independent music radio — tune in free, no account needed. Artists can submit their music to be played on air.',
         theme_color: '#0a0a0f',
         background_color: '#0a0a0f',
         // Window Controls Overlay gives a native desktop title-bar feel.
@@ -74,20 +74,20 @@ export default defineConfig({
         scope: BASE,
         lang: 'en',
         dir: 'ltr',
-        categories: ['music', 'entertainment', 'social'],
+        categories: ['music', 'entertainment'],
         // App shortcuts — appear on long-press of the home screen / taskbar icon
         shortcuts: [
           {
-            name: 'Discover',
-            short_name: 'Discover',
-            description: 'Browse all sounds',
-            url: `${BASE}#/discover?utm_source=pwa_shortcut`,
+            name: 'Listen live',
+            short_name: 'Listen',
+            description: 'Tune in to the station',
+            url: `${BASE}?utm_source=pwa_shortcut`,
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
           {
-            name: 'Upload Sound',
-            short_name: 'Upload',
-            description: 'Upload a new sound',
+            name: 'Submit music',
+            short_name: 'Submit',
+            description: 'Send your songs to the station',
             url: `${BASE}?utm_source=pwa_shortcut&action=upload`,
             icons: [{ src: `${BASE}icons/icon-192.png`, sizes: '192x192' }]
           },
@@ -134,6 +134,9 @@ export default defineConfig({
         // Strip the utm_source param so precache lookups work for both
         // /music/?utm_source=pwa and plain /music/ navigation requests.
         dontCacheBustURLsMatching: /\.\w{8}\./,
+        // Owner-only / submitter-only screens are fetched on demand instead of
+        // being downloaded by every listener's service worker.
+        globIgnores: ['**/AdminPage-*.js', '**/StudioPage-*.js', '**/engine-*.js', '**/RadioAdmin-*.js', '**/stationAdmin-*.js'],
       },
 
       // ── Dev options ─────────────────────────────────────────────────────────
@@ -148,12 +151,10 @@ export default defineConfig({
   ],
   server: { port: 5173 },
   build: {
-    // Older-device support: lower JS syntax and CSS for browsers back to
-    // ~2020 (Android Chrome 80+, iOS/macOS Safari 13.1+, Firefox 78+, legacy
-    // Chromium Edge 80+) instead of Vite's modern default (Safari 16 / Chrome 111).
-    // ES modules are still required, so pre-2018 browsers are not supported.
-    target: ['es2019', 'chrome80', 'safari13.1', 'firefox78', 'edge80'],
-    cssTarget: ['chrome80', 'safari13.1', 'firefox78', 'edge80'],
+    // Older-device support: emit syntax that iOS/Safari 12+, Chrome 64+,
+    // Firefox 67+ and Edge 79+ can parse (Vite's default needs Safari 14+).
+    // Missing runtime APIs are shimmed by the small inline script in index.html.
+    target: ['es2017', 'chrome64', 'edge79', 'firefox67', 'safari12'],
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {

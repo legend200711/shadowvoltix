@@ -4,8 +4,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { authErrorMessage } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
 
-export default function AuthModal({ onClose }) {
-  const [mode, setMode] = useState('signin') // signin | signup | reset
+export default function AuthModal({ onClose, onSuccess, message = '', initialMode = 'signin' }) {
+  const [mode, setMode] = useState(initialMode === 'signup' ? 'signup' : 'signin') // signin | signup | reset
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -23,12 +23,14 @@ export default function AuthModal({ onClose }) {
         await signInEmail(email, password)
         toast.success('Welcome back!')
         onClose()
+        if (onSuccess) onSuccess()
       } else if (mode === 'signup') {
         if (!displayName.trim()) { setError('Display name is required'); setLoading(false); return }
         if (password.length < 8) { setError('Password must be at least 8 characters'); setLoading(false); return }
         await signUpEmail(email, password, displayName.trim())
         toast.success('Account created! Check your email for verification.')
         onClose()
+        if (onSuccess) onSuccess()
       } else if (mode === 'reset') {
         await resetPassword(email)
         toast.success('Password reset email sent!')
@@ -68,8 +70,16 @@ export default function AuthModal({ onClose }) {
           {/* Brand */}
           <div style={{ textAlign: 'center', marginBottom: '1.25rem' }}>
             <div style={{ fontFamily: 'var(--font-brand)', fontSize: '0.7rem', letterSpacing: '0.15em', color: 'var(--neon-blue)', textTransform: 'uppercase' }}>
-              ShadowVoltix Audio
+              ShadowVoltix FM
             </div>
+            {message && (
+              <p style={{ marginTop: '0.6rem', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                {message}
+              </p>
+            )}
+            <p style={{ marginTop: '0.35rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              Listening is free — no account needed. Accounts are for submitting music to the station.
+            </p>
           </div>
 
           {/* NOTE: no `required` on inputs — we validate in JS so browser
@@ -147,7 +157,7 @@ export default function AuthModal({ onClose }) {
           </div>
 
           <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '1rem', lineHeight: 1.5 }}>
-            By continuing you agree to our Terms of Service. Users are responsible for content they upload.
+            By continuing you agree to our Terms of Service. You are responsible for the music you submit.
           </p>
         </div>
       </div>

@@ -1,83 +1,70 @@
-// Text sanitising helpers for user-entered metadata.
-// React already escapes everything it renders, so these exist to keep stored
-// data tidy and predictable: no control / bidi-override characters, no runaway
-// whitespace, and hard length caps that match what the UI and Firestore rules
-// expect (e.g. titles are 2–80 chars in firestore.rules).
+// Input sanitising for user-entered text (titles, names, bios, descriptions…).
+//
+// React already escapes everything it renders, so these helpers are about
+// keeping stored data clean: they remove control characters, invisible /
+// bidirectional-override characters (used for spoofing), collapse whitespace
+// and enforce length limits without splitting emoji surrogate pairs.
 
-// C0/C1 control chars, zero-width chars and bidi override/isolate characters.
-// eslint-disable-next-line no-control-regex
-const UNSAFE_INLINE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g
-// Same set but keeps \n (0x0A) for multi-line fields.
-// eslint-disable-next-line no-control-regex
-const UNSAFE_MULTILINE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g
+// C0/C1 control characters except \t \n \r (handled separately)
+const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g
+// Zero-width chars, bidi embeddings/overrides/isolates, word joiners, BOM
+const INVISIBLE_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g
 
-/** Single-line text: strips unsafe chars, collapses whitespace, trims, caps length. */
-export function cleanText(value, max = 120) {
-  return String(value ?? '')
-    .replace(UNSAFE_INLINE, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
-    .trim()
+/** Number of Unicode code points (what a person would call "characters"). */
+export function codePointLength(value) {
+  return Array.from(String(value || '')).length
 }
 
-/** Multi-line text (descriptions, bios): keeps line breaks, max 2 blank lines in a row. */
-export function cleanMultiline(value, max = 1000) {
-  return String(value ?? '')
+/** Truncate to maxLen UTF-16 units without leaving half of a surrogate pair. */
+export function truncate(value, maxLen) {
+  const s = String(value || '')
+  if (!maxLen || s.length <= maxLen) return s
+  let cut = maxLen
+  const code = s.charCodeAt(cut - 1)
+  if (code >= 0xd800 && code <= 0xdbff) cut -= 1
+  return s.slice(0, cut)
+}
+
+/** Single-line text: titles, names, genres. */
+export function cleanText(value, maxLen = 200) {
+  if (value == null) return ''
+  const s = String(value)
+    .replace(CONTROL_CHARS, '')
+    .replace(INVISIBLE_CHARS, '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return truncate(s, maxLen).trim()
+}
+
+/** Multi-line text: descriptions and bios. Keeps up to one blank line. */
+export function cleanMultiline(value, maxLen = 500) {
+  if (value == null) return ''
+  const s = String(value)
     .replace(/\r\n?/g, '\n')
-    .replace(UNSAFE_MULTILINE, '')
-    .replace(/[ \t]+/g, ' ')
+    .replace(CONTROL_CHARS, '')
+    .replace(INVISIBLE_CHARS, '')
+    .replace(/\t/g, ' ')
+    .replace(/[ ]{2,}/g, ' ')
+    .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-    .slice(0, max)
-    .trim()
+  return truncate(s, maxLen).trim()
 }
 
-/** Tags: lowercase alphanumerics, max 10. Mirrors the original UploadModal parsing. */
-export function cleanTags(value) {
-  return String(value ?? '')
+/** "bass, Chill Vibes,  remix" → ['bass', 'chillvibes', 'remix'] (same rules as before). */
+export function parseTags(value, max = 10) {
+  const seen = new Set()
+  return String(value || '')
     .split(',')
     .map(t => t.trim().toLowerCase().replace(/[^a-z0-9]/g, ''))
-    .filter(Boolean)
-    .slice(0, 10)
+    .filter(t => t && t.length <= 30 && !seen.has(t) && seen.add(t))
+    .slice(0, max)
 }
 
-/** ISO date (YYYY-MM-DD) or '' if invalid. */
-export function cleanDate(value) {
-  const v = String(value ?? '').trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return ''
-  const d = new Date(v + 'T00:00:00Z')
-  return isNaN(d.getTime()) ? '' : v
-}
-
-// Placeholder artist names we refuse to publish under. The platform must never
-// put a song out as "Unknown Artist" — the creator has to name the artist.
-const PLACEHOLDER_ARTISTS = /^(unknown|unknown artist|unknown artists|artist|no artist|n\/?a|none|null|undefined|untitled|anonymous|-+|\?+|\.+)$/i
-
-export function isPlaceholderArtist(name) {
-  return PLACEHOLDER_ARTISTS.test(cleanText(name))
-}
-
-/**
- * Returns an error message for an artist name, or null when it is acceptable.
- */
-export function artistNameError(name) {
-  const v = cleanText(name, 80)
-  if (!v) return 'Artist name is required.'
-  if (isPlaceholderArtist(v)) return `"${v}" is not allowed — enter the real artist name.`
-  return null
-}
-
-/** Returns an error message for a song title, or null. Matches firestore.rules (2–80). */
-export function titleError(title) {
-  const v = cleanText(title, 80)
-  if (!v) return 'Song title is required.'
-  if (v.length < 2) return 'Title must be at least 2 characters.'
-  return null
-}
-
-/** Safe file extension (lowercase alphanumerics only) for storage keys. */
-export function safeExt(fileName, fallback = 'bin') {
-  const m = /\.([a-z0-9]{1,5})$/i.exec(String(fileName || ''))
-  return m ? m[1].toLowerCase() : fallback
+/** Normalise for search: lowercase, strip accents, collapse spaces. */
+export function normalizeForSearch(value) {
+  let s = String(value || '').toLowerCase()
+  try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '') } catch { /* very old engines */ }
+  return s.replace(/\s+/g, ' ').trim()
 }

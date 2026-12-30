@@ -1,25 +1,45 @@
 // Shared audio post deletion utility
-// Used by AudioCard, PlayerPage, and AdminPage
-// Handles: R2 file cleanup + Firestore doc deletion
-// Subcollection docs (comments, likes) are cleaned up by Firestore TTL/rules
-// or can be left — they orphan harmlessly since the parent is gone.
+// Used by track menus, PlayerPage, the artist page and AdminPage.
+// Handles: R2 file cleanup (via the EXISTING upload Worker) + Firestore doc deletion.
+// Subcollection docs (comments, likes) orphan harmlessly once the parent is gone.
 
-import { doc, deleteDoc, collection, getDocs } from 'firebase/firestore'
+import { doc, deleteDoc, updateDoc, increment, collection, query, where, getDocs, limit } from 'firebase/firestore'
 import { db } from '../firebase/config'
-import { emitCatalogChange } from './catalogEvents'
+import { UPLOAD_WORKER_URL } from '../config/constants'
+import { invalidateCatalog } from '../services/catalog'
 
-const WORKER_URL = 'https://shadow-nexus-dj-upload.nthntjrn.workers.dev'
-
-async function deleteR2File(key) {
+export async function deleteR2File(key) {
   if (!key) return
+  let timer = null
   try {
-    const controller = new AbortController()
-    const t = setTimeout(() => controller.abort(), 10000)
-    await fetch(`${WORKER_URL}/${key}`, { method: 'DELETE', signal: controller.signal })
-    clearTimeout(t)
+    const opts = { method: 'DELETE' }
+    // AbortController is missing on Safari 12.0 — still delete, just without a timeout.
+    if (typeof AbortController !== 'undefined') {
+      const controller = new AbortController()
+      timer = setTimeout(() => controller.abort(), 10000)
+      opts.signal = controller.signal
+    }
+    await fetch(`${UPLOAD_WORKER_URL}/${key}`, opts)
   } catch {
     // R2 cleanup failure is non-fatal — log but continue
     console.warn('[deleteAudioPost] R2 delete failed for key:', key)
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+/**
+ * After a track is removed: if it was the last track of its album, remove the
+ * album's shared artwork file too. Best effort — never throws.
+ */
+async function cleanupAlbum(post) {
+  if (!post || !post.albumId || !post.r2AlbumCoverKey) return
+  try {
+    const snap = await getDocs(query(collection(db, 'audioPosts'), where('albumId', '==', post.albumId), where('uid', '==', post.uid), limit(2)))
+    const remaining = snap.docs.filter(d => d.id !== post.id)
+    if (remaining.length === 0) await deleteR2File(post.r2AlbumCoverKey)
+  } catch {
+    /* ignore */
   }
 }
 
@@ -32,15 +52,20 @@ async function deleteR2File(key) {
  */
 export async function deleteAudioPost(post, { onSuccess, onError } = {}) {
   try {
-    // 1. Delete R2 audio + cover files
+    // 1. Delete R2 audio + per-track cover files (shared album art is handled below)
     await deleteR2File(post.r2AudioKey)
     await deleteR2File(post.r2CoverKey)
 
     // 2. Delete the Firestore document
     await deleteDoc(doc(db, 'audioPosts', post.id))
 
-    // Every open page (and the player queue) drops the song right away
-    emitCatalogChange('deleted', [post.id])
+    // 3. Best-effort housekeeping (allowed for the owner or an admin by the existing rules)
+    if (post.uid) {
+      updateDoc(doc(db, 'users', post.uid), { audioCount: increment(-1) }).catch(() => {})
+    }
+    await cleanupAlbum(post)
+    invalidateCatalog()
+
     onSuccess?.()
   } catch (err) {
     console.error('[deleteAudioPost] error:', err)

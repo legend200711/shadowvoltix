@@ -1,8 +1,8 @@
-# ShadowVoltix Audio
+# ShadowVoltix FM
 
-> Music. Sounds. Chaos. Creativity.
+> Independent music radio. Every song is picked by the station.
 
-A fully mobile-first audio-sharing community platform built with React, Vite, Firebase, and PWA support. Features a futuristic DJ interface, audio upload/playback, likes, comments, reports, and an admin control center.
+A live internet radio station with a 90s hi-fi receiver on the Reaper Edition's stormy night backdrop, built with React, Vite, Firebase and PWA support. Anyone can tune in without an account; artists create an account to submit music, and only the owner/admin decides what goes on air.
 
 ---
 
@@ -123,54 +123,62 @@ npx cap open android
 
 ```
 src/
+  radio/           schedule.js (live schedule maths), clock.js (clock sync),
+                   station.js (station document), stationAdmin.js (approve/decline)
+  contexts/        RadioContext (the tuner), AuthContext, SettingsContext, UIContext,
+                   StudioContext, NotificationsContext, ToastContext
   components/
-    audio/         AudioCard, AudioEngine, MiniPlayer, LikeButton, CommentsSection, UploadModal,
-                   TrackRow, TrackMenu, QueueSheet, AddToPlaylistModal
+    radio/         Receiver, ProgramGuide, WelcomeGate, OnAirBar, MySubmissions
+    admin/         RadioAdmin (review queue, on-air list, station settings)
     auth/          AuthModal
-    layout/        TopBar, SideNav, NavDrawer, GlobalModals
+    layout/        TopBar, GlobalSheets
     profile/       EditProfileModal
-    upload/        UploadStudio
-    ui/            ReportModal, Avatar, CoverArt, ArtistLink, …
-  contexts/        AuthContext, PlayerContext, ToastContext, SettingsContext
-  firebase/        config.js
-  pages/           HomePage, DiscoverPage, PlayerPage, ProfilePage, NotificationsPage, AdminPage,
-                   ArtistPage, AlbumPage, PlaylistPage, LibraryPage, SettingsPage
-  utils/           catalog, playlists, tracks, audioFiles, sanitize, r2Upload, deleteAudioPost
-  styles/          global.css
+    settings/      SettingsSheet
+    theme/         StormBackdrop, ReaperFigure, NavIcons (brand mark)
+    ui/            ConfirmModal, InstallModal, UpdateBanner, DiagPanel
+  studio/          upload engine used by the Submit page
+  pages/           RadioPage, StudioPage (Submit music), AdminPage
+  styles/          global.css, reaper.css (Reaper Edition theme layer)
 ```
 
 ---
 
 ## Features
 
-See [UPGRADE_NOTES.md](UPGRADE_NOTES.md) for the platform upgrade: what changed, how it fits the existing Firebase/Cloudflare setup (unchanged), testing, and known limitations.
-
 | Feature | Status |
 |---------|--------|
-| Google + Email auth | ✅ |
-| Multi-song / album Upload Studio (MP3/WAV/M4A/AAC/FLAC/OGG/WebM, 50 MB per song, no length cap) | ✅ |
-| Required artist name on every song | ✅ |
-| Artist pages, album pages, playlists | ✅ |
-| Guest listening — no account needed to browse, search or play | ✅ |
-| Shuffle / repeat / queue / buffering + error recovery / lock-screen controls | ✅ |
-| LOW-DATA MODE + reduced animations (Settings) | ✅ |
-| "Reaper Edition" storm theme (rain, lightning, hooded Reaper) with Atmosphere setting: Full / Lite / Still / Off | ✅ |
-| Desktop side rail + mobile menu: Albums, Artists, Playlists, Favorites, Music Library | ✅ |
-| Home dashboard: featured, trending, recently released / played, artists, albums, mixes | ✅ |
-| Favorites (account or device) + Recently played (device) | ✅ |
-| Custom DJ Player | ✅ |
-| Mini player bar | ✅ |
-| Like/unlike | ✅ |
-| Comments | ✅ |
-| Report system | ✅ |
-| Admin control center | ✅ |
-| Firebase security rules | ✅ |
-| PWA manifest | ✅ |
-| Pagination / lazy loading | ✅ |
-| Mobile-first design | ✅ |
-| Notifications | ✅ |
-| Discover / search | ✅ |
-| Moderation audit log | ✅ |
+| Live radio: every listener hears the same song at the same moment | ✅ |
+| Welcome choice on first visit: just listen, or create an account to submit | ✅ |
+| Listening without an account | ✅ |
+| 90s hi-fi receiver: glowing display, tuning dial, VU meters, power, volume | ✅ |
+| Reaper Edition backdrop (storm, rain, lightning, hooded Reaper) with an Atmosphere setting: Auto / Full / Lite / Still / Off | ✅ |
+| Program guide: on air now, up next, just played | ✅ |
+| Lock-screen / headset controls (Media Session) | ✅ |
+| Submit music: several songs or a whole album at once, mandatory artist name | ✅ |
+| Admin-only approval: approve, decline, take off air, put back on air | ✅ |
+| Station name, frequency, in-order or shuffle play | ✅ |
+| Artists see each submission's status and the station's messages | ✅ |
+| Low-Data Mode and lite mode for older phones | ✅ |
+| Installable app (PWA) with offline start screen | ✅ |
+| Reports, user management and moderation log in the admin center | ✅ |
+
+---
+
+## How the station works
+
+- **Live without a streaming server.** The schedule is worked out in each listener's browser from the approved song list and a shared start time, so everyone hears the same song at the same moment (within about 1-2 seconds). Each browser checks its clock against the server's clock.
+- **The station is one Firestore document**, `appConfig/radio`, which the existing rules already let anyone read and only the admin write. No rules, indexes, Firebase settings or Cloudflare settings were changed for the radio.
+- **Submissions** are saved as hidden posts with `radioReview: 'pending'`, so they are not public until approved. Approving adds the song to the station and makes the post visible; declining keeps it hidden. The artist gets a notification either way.
+- **Changes never interrupt listeners:** approving, removing or reordering songs, or switching shuffle, keeps the song that is playing.
+- **Browsers need one tap before they play sound**, so the radio starts when the visitor presses "Just listen" or POWER.
+
+### Known limitations
+
+- The upload Worker accepts uploads and deletes without checking who is signed in (unchanged existing setup), so a file could be replaced at its address.
+- The existing Firestore rule `audioPosts: allow list: if true` lets anyone with the Firebase SDK list hidden posts, including pending submissions. Opening one directly is refused.
+- The station document can hold roughly 2,500 songs (Firestore's 1 MB document limit).
+- Artists can't change the station, so if one deletes a song that is on air it stays on the list. When it comes up, listeners hear a few seconds of silence, then the radio moves on and rejoins the live schedule (part of the next song may play twice). The admin panel warns about such songs as soon as it opens; one click removes them.
+- Sync depends on each device's network; listeners can be up to about 2 seconds apart.
 
 ---
 
@@ -186,4 +194,4 @@ See [UPGRADE_NOTES.md](UPGRADE_NOTES.md) for the platform upgrade: what changed,
 
 ## Content Policy
 
-Creators must confirm an ownership/permission declaration before publishing (stored on each song). Users are responsible for content they upload. Inappropriate, harassing, or unauthorized material can be reported and will be reviewed by the site owner. The platform does not automatically verify copyright status of uploads.
+Artists must confirm they own or have permission for the music before submitting (stored on each song). Users are responsible for the music they submit. Nothing plays on the station until the owner approves it, and the owner can take any song off the air at any time. The platform does not automatically verify copyright status of submissions.
