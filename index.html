@@ -125,13 +125,13 @@
         }
       })();
     </script>
-    <script type="module" crossorigin src="/shadowvoltix/assets/index-BpMH4k71.js"></script>
+    <script type="module" crossorigin src="/shadowvoltix/assets/index-BkzucurB.js"></script>
     <link rel="modulepreload" crossorigin href="/shadowvoltix/assets/rolldown-runtime-D2aABDIb.js">
     <link rel="modulepreload" crossorigin href="/shadowvoltix/assets/firebase-D6UI0k8q.js">
     <link rel="modulepreload" crossorigin href="/shadowvoltix/assets/react-vendor-Dqwyg4kg.js">
     <link rel="modulepreload" crossorigin href="/shadowvoltix/assets/deleteAudioPost-GqUtiWoY.js">
     <link rel="modulepreload" crossorigin href="/shadowvoltix/assets/ui-CEF0F5he.js">
-    <link rel="stylesheet" crossorigin href="/shadowvoltix/assets/index-CmkwM1oI.css">
+    <link rel="stylesheet" crossorigin href="/shadowvoltix/assets/index-CBLhs98n.css">
   <link rel="manifest" href="/shadowvoltix/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/shadowvoltix/registerSW.js" defer></script></head>
   <body>
     <!-- Splash screen
@@ -191,7 +191,8 @@
           if (hidden) return;
           hidden = true;
           var s = document.getElementById('splash');
-          if (s) { s.style.opacity = '0'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 320); }
+          // Click-through while it fades, so the first tap reaches the app.
+          if (s) { s.style.opacity = '0'; s.style.pointerEvents = 'none'; setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 320); }
         }
         function showMessage(html) {
           var m = document.getElementById('splash-msg');
